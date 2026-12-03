@@ -3,8 +3,8 @@ import { cardDelete, cardUpdate, isEvidence } from "./cards.mjs";
 import { linkDelete, linksOf, orphanPinsUpdate } from "./links.mjs";
 import { boardCards, boardLinks, canEditBoard, canEditCard, getCard, isBoard } from "./permissions.mjs";
 import {
-  EVIDENCE_TYPE, accessUpdate, evidencePageData, isPageHidden, journalOrder, journalOwnership, journalStyle,
-  movedPageData, pageItem, pickDefaultJournal, placementIndex
+  EVIDENCE_TYPE, accessUpdate, evidencePageData, hasContent, isPageHidden, isPicture, journalOrder, journalOwnership,
+  journalStyle, movedPageData, noteSlot, notesMigration, pageItem, pickDefaultJournal, placementIndex
 } from "./journal-pages.mjs";
 import { emit, onSocket } from "./socket.mjs";
 import { categoriesOf } from "./organize-actions.mjs";
@@ -22,6 +22,9 @@ import { promptJournalOptions } from "./create-journal-dialog.mjs";
  */
 
 export const SHEET_ID = `${MODULE_ID}.EvidenceJournalSheet`;
+
+/** A journal's data version: 3 since notes became text documents attached to their picture. */
+const JOURNAL_VERSION = 3;
 
 export const isEvidenceJournal = entry => !!entry?.flags?.[MODULE_ID]?.evidenceJournal;
 export const isEvidencePage = page => page?.type === EVIDENCE_TYPE;
@@ -81,7 +84,7 @@ function journalData({ name, style, shared, userId, isGM }) {
   return {
     name: name || t("Journal.DefaultName"),
     ownership: journalOwnership({ shared, userId, isGM }),
-    flags: { core: { sheetClass: SHEET_ID }, [MODULE_ID]: { evidenceJournal: { version: 2, style: journalStyle({ style }) } } }
+    flags: { core: { sheetClass: SHEET_ID }, [MODULE_ID]: { evidenceJournal: { version: JOURNAL_VERSION, style: journalStyle({ style }) } } }
   };
 }
 
@@ -260,6 +263,8 @@ function editablePlacements(uuid) {
  */
 export async function deleteEvidence(page, { fromBoards = false } = {}) {
   if ( !canEditPage(page) ) return;
+  // A picture's notes are part of it.
+  for ( const note of notesOf(page) ) await deleteEvidence(note, { fromBoards });
   const placed = editablePlacements(page.uuid);
   for ( const [scene, cards] of placed ) {
     if ( fromBoards ) await removeCards(scene, cards.map(c => c.id));
@@ -287,7 +292,6 @@ export async function placeOnBoard(page, point = {}) {
     src: document ? (page.src || "") : (page.src || "icons/svg/book.svg"),
     docPages: (document && !page.src) ? [...page.system.pages] : undefined,
     title: page.name,
-    notes: page.system.notes,
     link: page.system.link,
     page: page.uuid,
     hidden: isPageHidden(page.ownership),
@@ -304,10 +308,17 @@ export async function linkCardToJournal(scene, cardId, entry = defaultJournal())
   const card = getCard(scene, cardId);
   if ( !card || !isEvidence(card) || card.page || !canEditCard(scene, card) ) return null;
   const page = await createEvidencePage(
-    { title: card.title, src: card.src, notes: card.notes, link: card.link, kind: card.kind, docPages: card.docPages },
+    { title: card.title, src: card.src, link: card.link, kind: card.kind, docPages: card.docPages },
     { hidden: card.hidden, entry }
   );
-  if ( page ) await scene.update(cardUpdate(cardId, { page: page.uuid }));
+  if ( !page ) return null;
+  await scene.update(cardUpdate(cardId, { page: page.uuid }));
+  // Notes written on a card from before notes were documents: kept, as a note on the new page (or,
+  // for a text document, its last page).
+  if ( hasContent(card.notes) ) {
+    if ( isPicture(pageItem(page)) ) await addNote(page, { docPages: [card.notes], title: t("Notes.Default") });
+    else await page.update({ "system.pages": [...page.system.pages, card.notes] });
+  }
   return page;
 }
 
@@ -340,12 +351,17 @@ export async function newDocument({ place = false, point, entry } = {}) {
  * a board this user can't edit become plain cards, as when a page is deleted.
  * @returns {Promise<JournalEntryPage|null>}  The page in its new journal
  */
-export async function movePage(page, target) {
+export async function movePage(page, target, { attachedTo = null } = {}) {
   if ( !isEvidencePage(page) || !target || (page.parent === target) ) return null;
   if ( !canEditPage(page) || !canEditJournal(target) ) return null;
   const categories = new Set(categoriesOf(journalOrganizer(target)).map(c => c.id));
-  const [moved] = await target.createEmbeddedDocuments("JournalEntryPage", [movedPageData(page.toObject(), categories, nextSort(target))]);
+  const data = movedPageData(page.toObject(), categories, nextSort(target));
+  // A note moved on its own (not with its picture) arrives as a separate document.
+  data.system.attachedTo = attachedTo;
+  const notes = notesOf(page);
+  const [moved] = await target.createEmbeddedDocuments("JournalEntryPage", [data]);
   if ( !moved ) return null;
+  for ( const note of notes ) await movePage(note, target, { attachedTo: moved.id });
   for ( const p of boardPlacements().get(page.uuid) ?? [] ) {
     const scene = game.scenes.get(p.sceneId);
     const card = scene && getCard(scene, p.cardId);
@@ -387,6 +403,114 @@ export async function unlinkCards(isGone) {
 export function unlinkMissingPages() {
   if ( !game.user.isGM ) return Promise.resolve(0);
   return unlinkCards(uuid => !fromUuidSync(uuid, { strict: false }));
+}
+
+/* -------------------------------------------- */
+/*  Notes                                       */
+/* -------------------------------------------- */
+
+/** The picture (image or PDF page) a note is attached to, or null for a separate document. */
+export function pictureOf(page) {
+  const id = page?.system?.attachedTo;
+  if ( !id || (page.system.kind !== "document") || page.src ) return null;
+  const picture = page.parent?.pages.get(id);
+  return (isEvidencePage(picture) && isPicture(pageItem(picture))) ? picture : null;
+}
+
+/** A picture's notes, in journal order. */
+export function notesOf(picture) {
+  if ( !isEvidencePage(picture) || !isPicture(pageItem(picture)) ) return [];
+  return evidencePages(picture.parent).filter(p => pictureOf(p) === picture)
+    .sort((a, b) => (a.sort - b.sort) || a.name.localeCompare(b.name));
+}
+
+/** Write a new note on a picture: a text document attached to it, hidden while the picture is. */
+export async function addNote(picture, { title = t("Notes.New"), docPages } = {}) {
+  if ( !isEvidencePage(picture) || !isPicture(pageItem(picture)) ) return null;
+  return createEvidencePage({ kind: "document", title, docPages, attachedTo: picture.id },
+    { hidden: isPageHidden(picture.ownership), entry: picture.parent });
+}
+
+/** Make a note a separate document, filed where its picture is. */
+export async function detachNote(note) {
+  const picture = pictureOf(note);
+  if ( !picture || !canEditPage(note) ) return;
+  await note.update({
+    "system.attachedTo": null, "system.folder": picture.system.folder ?? null, "system.category": picture.system.category ?? null
+  });
+}
+
+/** Attach a separate text document to a picture in its journal, as one of its notes. */
+export async function attachNote(page, picture) {
+  if ( !canEditPage(page) || (page.system.kind !== "document") || page.src ) return;
+  if ( !isEvidencePage(picture) || (picture.parent !== page.parent) || !isPicture(pageItem(picture)) ) return;
+  if ( notesOf(page).length ) return;
+  await page.update({ "system.attachedTo": picture.id, "system.folder": null, "system.category": null });
+}
+
+/** The cards on a board that show a page. */
+function cardsShowing(scene, uuid) {
+  return (boardPlacements().get(uuid) ?? []).filter(p => p.sceneId === scene?.id).map(p => getCard(scene, p.cardId)).filter(Boolean);
+}
+
+/**
+ * Place a note on the board being viewed. When its picture is there, the note goes beside it (fanned
+ * out past the picture's notes already there), or where it was dropped, and a thread ties the two.
+ * @param {JournalEntryPage} note
+ * @param {{point?: {x: number, y: number}}} [options]
+ */
+export async function placeNote(note, { point } = {}) {
+  const scene = canvas.scene;
+  const picture = pictureOf(note);
+  const pictureCard = picture && cardsShowing(scene, picture.uuid)[0];
+  if ( !pictureCard ) return placeOnBoard(note, point);
+  const placed = notesOf(picture).filter(n => (n !== note) && cardsShowing(scene, n.uuid).length).length;
+  const card = await placeOnBoard(note, point ?? noteSlot(pictureCard, placed));
+  if ( card?.id ) await canvas.board.createLink(card.id, pictureCard.id);
+  return card;
+}
+
+/** Place every note of a picture that isn't on the board being viewed yet. */
+export async function placeNotes(picture) {
+  const scene = canvas.scene;
+  const notes = notesOf(picture).filter(n => canSeePage(n) && !cardsShowing(scene, n.uuid).length);
+  for ( const note of notes ) await placeNote(note);
+  return notes.length;
+}
+
+/**
+ * Move notes from before they were documents into their new form, once per journal (active GM, at
+ * ready): a picture's notes become a note attached to it, a text document's become its last page.
+ */
+export async function migrateNotes() {
+  if ( !game.users.activeGM?.isSelf ) return 0;
+  let moved = 0;
+  for ( const entry of game.journal.filter(isEvidenceJournal) ) {
+    const flag = entry.flags[MODULE_ID].evidenceJournal;
+    if ( (flag.version ?? 1) >= JOURNAL_VERSION ) continue;
+    const updates = [];
+    const notes = [];
+    let sort = nextSort(entry);
+    for ( const page of evidencePages(entry) ) {
+      const plan = notesMigration(page.toObject());
+      if ( !plan ) continue;
+      updates.push({ _id: page.id, ...plan.update });
+      if ( plan.note ) {
+        notes.push(evidencePageData({ ...plan.note, title: t("Notes.Default"), sort }));
+        sort += CONST.SORT_INTEGER_DENSITY;
+      }
+    }
+    try {
+      if ( notes.length ) await entry.createEmbeddedDocuments("JournalEntryPage", notes);
+      if ( updates.length ) await entry.updateEmbeddedDocuments("JournalEntryPage", updates);
+      await entry.setFlag(MODULE_ID, "evidenceJournal", { ...flag, version: JOURNAL_VERSION });
+      moved += updates.length;
+    } catch(err) {
+      console.error(`${MODULE_ID} | migrating notes in ${entry.name}`, err);
+    }
+  }
+  if ( moved ) console.log(`${MODULE_ID} | moved the notes of ${moved} evidence pages`);
+  return moved;
 }
 
 /** The page a card shows, if any (and if this client has it). */

@@ -2,7 +2,7 @@ import { t } from "./constants.mjs";
 import { isBoard } from "./permissions.mjs";
 import { isImageFile } from "./uploads.mjs";
 import { pinFiles } from "./add-evidence.mjs";
-import { isEvidencePage, placeOnBoard } from "./journal-store.mjs";
+import { isEvidencePage, placeNote, placeOnBoard, pictureOf } from "./journal-store.mjs";
 
 /** Document types that can be dropped on a board as evidence. */
 export const DOCUMENT_TYPES = new Set(["Actor", "Item", "JournalEntry", "JournalEntryPage"]);
@@ -59,7 +59,7 @@ export async function pinDocument(uuid, point) {
   const doc = await fromUuid(uuid);
   if ( !doc ) return ui.notifications.warn(t("Notify.NoDocument"));
   // Evidence from the Evidence Journal is placed as itself (linked), not copied into a new page.
-  if ( isEvidencePage(doc) ) return placeOnBoard(doc, point);
+  if ( isEvidencePage(doc) ) return pictureOf(doc) ? placeNote(doc, { point }) : placeOnBoard(doc, point);
   // A PDF page: a document whose file is the PDF (only its first page is drawn on the board).
   if ( (doc.documentName === "JournalEntryPage") && (doc.type === "pdf") && doc.src ) {
     return canvas.board.addCard({ kind: "document", src: doc.src, x: point.x, y: point.y, title: doc.name ?? "", link: doc.uuid });

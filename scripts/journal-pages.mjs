@@ -2,7 +2,7 @@
  * Pure helpers for the Evidence Journal (POC): a world JournalEntry whose pages (type
  * "dimancer_board.evidence") hold evidence that may or may not be pinned on boards.
  *
- * A board card linked to a page keeps its own copy of the page's content (title, image, notes,
+ * A board card linked to a page keeps its own copy of the page's content (title, image, pages,
  * hidden), kept in step both ways by journal-sync.mjs. The diffs here return only what differs, so a
  * mirrored write never bounces back.
  *
@@ -54,6 +54,7 @@ export function pageItem(page, placements = []) {
     category: sys.category || null,
     folder: sys.folder || null,
     link: sys.link || null,
+    attachedTo: sys.attachedTo || null,
     author: sys.author || null,
     created: Number.isFinite(sys.created) ? sys.created : 0,
     sort: Number.isFinite(page.sort) ? page.sort : 0,
@@ -87,7 +88,7 @@ export function placementIndex(boards) {
 }
 
 /** The fields a linked card mirrors from its page. */
-const MIRRORED = ["title", "src", "notes", "hidden", "docPages"];
+const MIRRORED = ["title", "src", "hidden", "docPages"];
 
 const same = (a, b) => (Array.isArray(a) && Array.isArray(b))
   ? ((a.length === b.length) && a.every((v, i) => v === b[i]))
@@ -120,7 +121,6 @@ export function pagePatchFromCard(item, card) {
   const update = {};
   if ( card.title && (card.title !== item.title) ) update.name = card.title;
   if ( card.src && (card.src !== item.src) ) update.src = card.src;
-  if ( card.notes !== item.notes ) update["system.notes"] = card.notes;
   if ( (card.kind === "document") && !same(card.docPages, item.docPages) ) update["system.pages"] = [...card.docPages];
   const result = { update };
   if ( card.hidden !== item.hidden ) result.hidden = card.hidden;
@@ -133,13 +133,14 @@ export function pagePatchFromCard(item, card) {
  * @param {string} data.title     Required by Foundry: callers pass a fallback for untitled evidence
  * @param {boolean} [data.hidden]
  * @param {"image"|"document"} [data.kind]
+ * @param {string|null} [data.attachedTo]  The image (or PDF) page a note belongs to
  * @param {string[]} [data.docPages]  A text document's pages (HTML each); a new one gets one blank page
  *   A document with a `src` is a PDF: its pages are the file's, so it has no written pages.
  */
-export function evidencePageData({ title, src = "", notes = "", link = null, author = null, created = 0,
-  category = null, folder = null, hidden = false, sort, kind = "image", docPages } = {}) {
+export function evidencePageData({ title, src = "", link = null, author = null, created = 0,
+  category = null, folder = null, hidden = false, sort, kind = "image", docPages, attachedTo = null } = {}) {
   const document = kind === "document";
-  const system = { kind: document ? "document" : "image", notes, category, folder, link, author, created };
+  const system = { kind: document ? "document" : "image", category, folder, link, author, created, attachedTo };
   if ( document && !src ) system.pages = docPages?.length ? [...docPages] : [""];
   const data = {
     name: title,
@@ -150,6 +151,86 @@ export function evidencePageData({ title, src = "", notes = "", link = null, aut
   };
   if ( Number.isFinite(sort) ) data.sort = sort;
   return data;
+}
+
+/* -------------------------------------------- */
+/*  Notes: text documents attached to a picture */
+/* -------------------------------------------- */
+
+/** A picture: an image or a PDF (what notes can be attached to). */
+export const isPicture = item => (item?.kind !== "document") || !!item?.src;
+
+/**
+ * Is this item a note shown inside its picture (rather than on its own)? Only while the picture it
+ * names is still there: a note whose picture is gone reads as a separate document.
+ * @param {object} item     A page item
+ * @param {Map<string, object>|Set<string>} pictures  The ids of the journal's pictures
+ */
+export function isAttachedNote(item, pictures) {
+  return (item?.kind === "document") && !item.src && !!item.attachedTo && pictures.has(item.attachedTo);
+}
+
+/**
+ * Each picture's notes, in journal order.
+ * @param {object[]} items  Page items of one journal
+ * @returns {Map<string, object[]>}  picture id → its notes
+ */
+export function notesByPicture(items) {
+  const pictures = new Set(items.filter(isPicture).map(i => i.id));
+  const out = new Map();
+  for ( const item of journalOrder(items) ) {
+    if ( !isAttachedNote(item, pictures) ) continue;
+    if ( !out.has(item.attachedTo) ) out.set(item.attachedTo, []);
+    out.get(item.attachedTo).push(item);
+  }
+  return out;
+}
+
+/** Does some HTML hold anything (text, a picture, a rule or a table)? */
+export function hasContent(html) {
+  html = String(html ?? "");
+  if ( /<(img|hr|table)\b/i.test(html) ) return true;
+  return html.replace(/<[^>]*>/g, "").replace(/&nbsp;|&#160;|\s/g, "").length > 0;
+}
+
+/**
+ * What to do with a page's old notes, from before notes were documents of their own:
+ * - a text document takes them as its last page;
+ * - a picture gets them as a note (a text document attached to it).
+ * @param {object} source  The page's source data
+ * @returns {{update: object, note?: object}|null}  The page update, plus the note's creation data
+ *   (without title, sort or ownership) for a picture; null when there's nothing to move
+ */
+export function notesMigration(source) {
+  const sys = source?.system ?? {};
+  if ( !hasContent(sys.notes) ) return null;
+  const notes = String(sys.notes);
+  const item = { kind: sys.kind, src: source.src };
+  if ( !isPicture(item) ) {
+    const pages = Array.isArray(sys.pages) ? sys.pages.filter(p => typeof p === "string") : [];
+    return { update: { "system.notes": "", "system.pages": [...pages, notes] } };
+  }
+  return {
+    update: { "system.notes": "" },
+    note: {
+      kind: "document", docPages: [notes], attachedTo: source._id ?? source.id,
+      author: sys.author || null, created: Number.isFinite(sys.created) ? sys.created : 0,
+      hidden: isPageHidden(source.ownership)
+    }
+  };
+}
+
+/**
+ * Where a note goes on a board beside its picture's card: to the right of it, each one a little
+ * lower than the one before.
+ * @param {{x: number, y: number, width: number, height: number}} card  The picture's card
+ * @param {number} index  Which of the notes being placed
+ * @returns {{x: number, y: number}}  The note card's centre
+ */
+export function noteSlot(card, index = 0) {
+  const gap = 60;
+  const w = 210;
+  return { x: card.x + card.width + gap + (w / 2) + (index * 30), y: card.y + (card.height / 2) + (index * 60) };
 }
 
 /* -------------------------------------------- */

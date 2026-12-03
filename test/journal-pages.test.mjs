@@ -2,7 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   EVIDENCE_TYPE, LEVELS, accessUpdate, cardPatchFromPage, evidencePageData, isPageHidden, journalOrder, pageItem,
-  pagePatchFromCard, placementIndex, JOURNAL_STYLES, journalStyle, journalOwnership, pickDefaultJournal, movedPageData
+  pagePatchFromCard, placementIndex, JOURNAL_STYLES, journalStyle, journalOwnership, pickDefaultJournal, movedPageData,
+  hasContent, isAttachedNote, isPicture, noteSlot, notesByPicture, notesMigration
 } from "../scripts/journal-pages.mjs";
 import { normalizeCard } from "../scripts/cards.mjs";
 import { listRows } from "../scripts/organize.mjs";
@@ -64,7 +65,9 @@ test("mirror diffs are empty when in step, and carry only what changed", () => {
   assert.deepEqual(cardPatchFromPage(card, renamed), { title: "Boot print", hidden: true });
 
   const edited = normalizeCard({ ...card, title: "Print", notes: "", hidden: true }, "c");
-  assert.deepEqual(pagePatchFromCard(item, edited), { update: { name: "Print", "system.notes": "" }, hidden: true });
+  // Notes aren't mirrored any more (they're documents of their own).
+  assert.deepEqual(pagePatchFromCard(item, edited), { update: { name: "Print" }, hidden: true });
+  assert.deepEqual(cardPatchFromPage(normalizeCard({ ...card, notes: "<p>Old</p>" }, "c"), item), {});
   // An untitled card never blanks the page's (required) name.
   const blank = normalizeCard({ ...card, title: "" }, "c");
   assert.deepEqual(pagePatchFromCard(item, blank).update, {});
@@ -174,4 +177,57 @@ test("movedPageData drops the folder, keeps a known category and the hidden stat
   const other = movedPageData({ ...source, ownership: { default: -1, u: 3 } }, new Set(), 0);
   assert.equal(other.system.category, null);
   assert.deepEqual(other.ownership, { default: LEVELS.INHERIT });
+});
+
+test("notes: pictures, attached notes and their order", () => {
+  const items = journalOrder([
+    pageItem(page({ id: "img", sort: 100 })),
+    pageItem(page({ id: "pdf", src: "r.pdf", sort: 200, system: { kind: "document" } })),
+    pageItem(page({ id: "n2", src: null, sort: 400, name: "Second", system: { kind: "document", pages: ["<p>b</p>"], attachedTo: "img" } })),
+    pageItem(page({ id: "n1", src: null, sort: 300, name: "First", system: { kind: "document", pages: ["<p>a</p>"], attachedTo: "img" } })),
+    pageItem(page({ id: "orphan", src: null, sort: 500, system: { kind: "document", pages: [], attachedTo: "gone" } })),
+    pageItem(page({ id: "doc", src: null, sort: 600, system: { kind: "document", pages: [""] } }))
+  ]);
+  assert.equal(items.find(i => i.id === "n1").attachedTo, "img");
+  assert.deepEqual(items.filter(isPicture).map(i => i.id), ["img", "pdf"]);
+  const pictures = new Set(["img", "pdf"]);
+  assert.deepEqual(items.filter(i => isAttachedNote(i, pictures)).map(i => i.id), ["n1", "n2"]);
+  // A note whose picture is gone is a separate document again.
+  assert.equal(isAttachedNote(items.find(i => i.id === "orphan"), pictures), false);
+  const byPicture = notesByPicture(items);
+  assert.deepEqual(byPicture.get("img").map(n => n.id), ["n1", "n2"]);
+  assert.equal(byPicture.has("pdf"), false);
+  assert.equal(evidencePageData({ title: "N", kind: "document", attachedTo: "img" }).system.attachedTo, "img");
+  assert.equal(evidencePageData({ title: "D", kind: "document" }).system.attachedTo, null);
+});
+
+test("hasContent: text, pictures and rules count; empty paragraphs don't", () => {
+  assert.equal(hasContent(""), false);
+  assert.equal(hasContent(null), false);
+  assert.equal(hasContent("<p></p><p>&nbsp;</p>"), false);
+  assert.equal(hasContent("<p>Size 11</p>"), true);
+  assert.equal(hasContent('<p><img src="a.png"></p>'), true);
+  assert.equal(hasContent("<hr>"), true);
+});
+
+test("notesMigration: a document's notes become its last page, a picture's a note", () => {
+  assert.equal(notesMigration({ _id: "x", system: { kind: "image", notes: "<p></p>" } }), null);
+  const doc = notesMigration({ _id: "d", src: null, system: { kind: "document", pages: ["<p>One</p>"], notes: "<p>Aside</p>" } });
+  assert.deepEqual(doc, { update: { "system.notes": "", "system.pages": ["<p>One</p>", "<p>Aside</p>"] } });
+  const img = notesMigration({ _id: "i", src: "a.png", ownership: { default: 0 }, system: { kind: "image", notes: "<p>Size 11</p>", author: "u", created: 7 } });
+  assert.deepEqual(img.update, { "system.notes": "" });
+  assert.deepEqual(img.note, { kind: "document", docPages: ["<p>Size 11</p>"], attachedTo: "i", author: "u", created: 7, hidden: true });
+  // A PDF is a picture too.
+  const pdf = notesMigration({ _id: "p", src: "r.pdf", system: { kind: "document", notes: "<p>Read p. 3</p>" } });
+  assert.equal(pdf.note.attachedTo, "p");
+  assert.equal(pdf.note.hidden, false);
+});
+
+test("noteSlot: to the right of the picture's card, fanned out", () => {
+  const card = { x: 100, y: 100, width: 300, height: 200 };
+  const a = noteSlot(card, 0);
+  const b = noteSlot(card, 1);
+  assert.ok(a.x - 105 > card.x + card.width - 1);
+  assert.equal(a.y, 200);
+  assert.ok((b.x > a.x) && (b.y > a.y));
 });

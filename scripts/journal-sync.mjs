@@ -4,20 +4,20 @@ import { canEditCard, getCard, isBoard } from "./permissions.mjs";
 import { cardPatchFromPage, pageItem, pagePatchFromCard } from "./journal-pages.mjs";
 import {
   boardPlacements, canEditPage, isEvidenceJournal, isEvidencePage, pageOfCard, refreshJournalViews, setPageHidden,
-  unlinkCards, unlinkMissingPages
+  migrateNotes, unlinkCards, unlinkMissingPages
 } from "./journal-store.mjs";
 
 /**
  * Keeps board cards and their Evidence Journal pages in step (POC).
  *
- * A linked card carries a copy of its page's title, image, notes and hidden state. Whoever changes
+ * A linked card carries a copy of its page's title, image, pages and hidden state. Whoever changes
  * one side writes the other, on their own client, as far as they're allowed: a card edited on a
  * board updates its page, and a page edited in the journal updates every card showing it on the
  * boards that user can edit. The diffs only carry what differs, so the echo of a mirrored write is
  * empty and nothing bounces.
  */
 
-const MIRRORED_CARD_KEYS = ["title", "src", "notes", "hidden", "docPages"];
+const MIRRORED_CARD_KEYS = ["title", "src", "hidden", "docPages"];
 
 /** Re-render open evidence journal sheets (placements and contents change from several places). */
 const refreshSheets = foundry.utils.debounce(() => {
@@ -115,6 +115,11 @@ export function registerJournalSync() {
   Hooks.on("deleteJournalEntry", onDeleteJournal);
   Hooks.on("updateUser", (user, changed) => user.isSelf && foundry.utils.hasProperty(changed, `flags.${MODULE_ID}`) && refreshJournalViews());
   Hooks.on("deleteScene", refreshSheets);
-  // Cards left linked to journals deleted before this cleanup existed (or while no GM was online).
-  Hooks.once("ready", () => game.users.activeGM?.isSelf && unlinkMissingPages());
+  // Old notes become documents; then cards left linked to journals deleted before this cleanup
+  // existed (or while no GM was online) are unlinked.
+  Hooks.once("ready", async () => {
+    if ( !game.users.activeGM?.isSelf ) return;
+    await migrateNotes();
+    await unlinkMissingPages();
+  });
 }

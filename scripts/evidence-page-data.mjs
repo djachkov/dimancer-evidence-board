@@ -4,9 +4,10 @@ import { seesHidden, visibleHTML } from "./hidden-text.mjs";
 
 /**
  * The "evidence" Journal page type (stored as "dimancer_board.evidence"): either an image (the page's
- * own `src`) or a text document (`pages`, one HTML string per sheet of paper), with notes, a
- * category and a folder inside the Evidence Journal, and the document it was made from. Board
- * placements aren't stored here; they are cards that point at the page.
+ * own `src`) or a text document (`pages`, one HTML string per sheet of paper), with a category and
+ * a folder inside the Evidence Journal, and the document it was made from. A note is a text document
+ * attached to a picture (`attachedTo`, the picture's page id). Board placements aren't stored here;
+ * they are cards that point at the page.
  */
 export class EvidencePageData extends foundry.abstract.TypeDataModel {
   static defineSchema() {
@@ -16,7 +17,10 @@ export class EvidencePageData extends foundry.abstract.TypeDataModel {
       kind: new f.StringField({ required: true, blank: false, choices: ["image", "document"], initial: "image" }),
       /** A text document's pages, in order (unused for an image). */
       pages: new f.ArrayField(new f.HTMLField({ required: true, blank: true }), { required: true, initial: [] }),
+      /** Legacy: notes from before they were documents. Emptied by migrateNotes (journal-store.mjs). */
       notes: new f.HTMLField({ required: true, blank: true, initial: "" }),
+      /** A note: the id of the image or PDF page (same journal) it belongs to. */
+      attachedTo: id(),
       category: id(),
       folder: id(),
       link: id(),
@@ -54,12 +58,9 @@ export function makeEvidencePageSheet() {
     async _prepareContext(options) {
       const context = await super._prepareContext(options);
       const page = this.page;
-      context.notesField = page.system.schema.fields.notes;
-      context.notes = page.system.notes;
       const TE = foundry.applications.ux.TextEditor.implementation;
       // Text hidden from players stays GM-only, even for a player who owns the page.
       const enrich = html => TE.enrichHTML(visibleHTML(html), { secrets: seesHidden(), relativeTo: page });
-      context.notesHTML = await enrich(page.system.notes);
       context.isDocument = page.system.kind === "document";
       // Pages aren't cleaned by the server (it only cleans single HTML fields), so clean them here.
       context.docPagesHTML = context.isDocument

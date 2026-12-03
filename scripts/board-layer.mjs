@@ -30,7 +30,7 @@ import { closePenBar, penPrefs, showPenBar } from "./pen-bar.mjs";
 import { closeNoteEditor, editNote } from "./note-editor.mjs";
 import {
   canEditJournal, defaultJournal, journalToFileInto, linkCardToJournal,
-  newDocument, openEvidenceJournal, pageOfCard, removeCards
+  newDocument, openEvidenceJournal, pageOfCard, removeCards, notesOf, placeNotes
 } from "./journal-store.mjs";
 
 /**
@@ -1095,7 +1095,6 @@ export default class BoardLayer extends foundry.canvas.layers.InteractionLayer {
    * @param {string} [data.title]
    * @param {string|null} [data.link]  Source document UUID
    * @param {{width: number, height: number}|null} [data.size]  Natural image size, if known
-   * @param {string} [data.notes]
    * @param {string|null} [data.page]   The Evidence Journal page it shows (placing from a journal).
    *   Evidence pinned straight onto a board has none: it's filed into a journal when it's taken off.
    * @param {boolean} [data.hidden]
@@ -1103,7 +1102,7 @@ export default class BoardLayer extends foundry.canvas.layers.InteractionLayer {
    * @param {string[]} [data.docPages]  A document's pages (HTML each)
    */
   async addCard({ src = "", x, y, title = "", link = null, size = null, category = null, folder = null,
-    notes = "", page = null, hidden = false, kind = "image", docPages }) {
+    page = null, hidden = false, kind = "image", docPages }) {
     const scene = this.scene;
     if ( !canEditBoard(scene) ) {
       ui.notifications.warn(t("Notify.NoEdit"));
@@ -1114,7 +1113,7 @@ export default class BoardLayer extends foundry.canvas.layers.InteractionLayer {
     // A text document is A4; a PDF takes its first page's shape.
     size ??= document ? (src ? await pdfCardSize(src) : A4) : await imageSize(src);
     const card = newCard({
-      id: foundry.utils.randomID(), src, ...centre, title, link, category, folder, notes, page, hidden,
+      id: foundry.utils.randomID(), src, ...centre, title, link, category, folder, page, hidden,
       kind: document ? "document" : "image", docPages,
       naturalWidth: size?.width, naturalHeight: size?.height,
       cards: boardCards(scene),
@@ -1207,6 +1206,11 @@ export default class BoardLayer extends foundry.canvas.layers.InteractionLayer {
     if ( flash ) this.cards.get(cardId)?.flash();
   }
 
+  /** Is some card on this board showing this page? */
+  #cardShowing(uuid) {
+    return cardList(boardCards(this.scene)).some(c => c.page === uuid);
+  }
+
   /**
    * A small HTML menu for one card, opened with right-click.
    * @param {CardObject} obj
@@ -1224,11 +1228,16 @@ export default class BoardLayer extends foundry.canvas.layers.InteractionLayer {
     const gm = game.user.isGM;
     const kind = card.kind;
     const inkCount = Object.keys(card.strokes).length;
+    // A picture's notes not on this board yet (placed beside it, tied by threads).
+    const page = boardEditable && isEvidence(card) ? pageOfCard(card) : null;
+    const unplacedNotes = page ? notesOf(page).filter(n => n.testUserPermission(game.user, "OBSERVER")
+      && !this.#cardShowing(n.uuid)).length : 0;
     const items = [
       isEvidence(card) && { action: "view", icon: "fa-book-open", label: t("Journal.ShowInJournal") },
       isPdfDocument(card) && { action: "readPdf", icon: "fa-book-open-reader", label: t("Journal.ReadPdf") },
       gm && { action: "everyone", icon: "fa-people-arrows", label: t("Card.Everyone") },
       (kind === "note") && editable && { action: "edit", icon: "fa-i-cursor", label: t("Sticker.Edit") },
+      unplacedNotes && { action: "placeNotes", icon: "fa-note-sticky", label: t("Notes.PlaceAll", { count: unplacedNotes }) },
       boardEditable && (this.cards.size > 1) && { action: "connect", icon: "fa-link", label: t("Card.Connect") },
       boardEditable && threadCount && { action: "unlink", icon: "fa-link-slash", label: t("Card.Unlink", { count: threadCount }) },
       editable && { action: "category", icon: "fa-tag", label: t("Category.Set") },
@@ -1354,6 +1363,10 @@ export default class BoardLayer extends foundry.canvas.layers.InteractionLayer {
       case "lock": return this.patchCard(id, { locked: !card.locked });
       case "remove": return this.deleteCards([id]);
       case "addJournal": return this.fileCard(id);
+      case "placeNotes": {
+        const page = pageOfCard(card);
+        return page && placeNotes(page);
+      }
     }
   }
 

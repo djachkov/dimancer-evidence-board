@@ -2,7 +2,8 @@
 
 A system-agnostic Foundry VTT v14 module for investigation and conspiracy boards. Pin evidence
 (pictures and text documents) on a board, move it around together with your players, and file it in
-evidence journals (shared or private, each in its own style) with notes.
+evidence journals (shared or private, each in its own style), where pictures carry notes you can pin
+beside them.
 
 ## Using it
 
@@ -161,13 +162,24 @@ any scene, laid out as an open notebook. Double-clicking evidence on a board ope
   nested filing; **Categories**; or **All**), each chapter with its count; on the right a contact
   sheet of the evidence, chapter by chapter. Click a chapter to scroll to it. Click a card to
   **read** it: the left page shows it large (a zoomable picture in its frame, a document's sheet, a
-  PDF's first page), the right page its title, category and notes, with the boards it's on and who
-  added it at the foot. **‹ Contents** (or Esc) goes back; ‹ › (or ← →) turn to the previous or next
+  PDF's first page), the right page its title and category (and for a picture, its notes), with the
+  boards it's on and who added it at the foot. **‹ Contents** (or Esc) goes back; ‹ › (or ← →) turn to the previous or next
   piece, in the contents' order and search. A narrow window shows one page at a time.
 - **Cards look as they do on a board**, in the journal's style (classic polaroids and paper,
   quest-board parchment, cyberpunk holo panels): the same paper, fonts, torn edges, paper clips, wax
   seals and category tabs. The book itself takes the style's mood: warmer paper for parchment, a dark
   terminal for holo. A journal from before styles existed is classic.
+- **Notes on a picture.** An image or a PDF can have notes: each one is a short text document
+  attached to it, listed and written on the picture's right page (**Add note**). They don't appear
+  as cards of their own in the contents; the picture's card shows how many it has, and searching
+  finds the picture by its notes' text. Each note has its own buttons: **Place on <board>** puts it
+  beside the picture's card, tied to it by a thread (or in the middle of the view when the picture
+  isn't on that board); drag its handle onto a board to place it where you drop it (still tied);
+  ⤢ opens it as a full document (more pages, ‹ › turn through the picture's notes); ⋯ hides it
+  (GM), makes it a **separate document** (filed where the picture is), or deletes it. A separate
+  text document can be attached to an image from its ⋯ menu. On a board, an image card's menu has
+  **Place its notes** for the ones not there yet. Deleting or moving a picture takes its notes along.
+  A text document has no notes: it is the text.
 - **The bar over the book:** search (`/` jumps to it) over titles, notes, document text and category
   names; **Filter** (sort by journal order, name or newest; show all evidence, only what's on a
   board, or only what isn't); **Add** (an image, a text document or a PDF; or drop image and PDF
@@ -199,7 +211,7 @@ any scene, laid out as an open notebook. Double-clicking evidence on a board ope
 - **The picture** (or a PDF's first page) zooms and pans: wheel zooms at the cursor (the point
   under it stays put; the picture only has to keep covering the middle of the box), drag pans,
   double-click toggles Fit and a close-up, and − + Fit 1:1 do the same. ⧉ opens it in its own window.
-- **Writing** (notes, a document's pages, the title) happens in place: click into the text and type.
+- **Writing** (notes, a document's pages, titles) happens in place: click into the text and type.
   It saves itself a moment after you stop and when you click away (Ctrl+S saves at once); the foot
   of the page says *Saving…* / *Saved*. There's no edit button and no menubar:
   - select text for a small toolbar: bold, italic, underline, strikethrough, heading, subheading,
@@ -235,7 +247,7 @@ any scene, laid out as an open notebook. Double-clicking evidence on a board ope
     if it's here, else the first it's on), regardless of their scene permission, and pans and
     flashes it there. Each board under **On boards** has the same button. A hidden card isn't shown
     to them, so the GM is warned.
-- A title, image, notes or hidden change on either side (a card or its page) is copied to the other
+- A title, image, document text or hidden change on either side (a card or its page) is copied to the other
   by whoever made it, on the boards they can edit.
 
 ## Who can do what
@@ -268,7 +280,11 @@ the card shows a grey placeholder (journals still show them), so upload those in
   Journal Entries permission sends `createJournal` over the module socket; the active GM's client
   creates it and replies with `journalCreated`. Each piece of
   evidence is a page of the module's `dimancer_board.evidence` type (image in `src`, title as the
-  name, `system.notes/category/folder/link/author/created`). Hidden is page ownership
+  name, `system.category/folder/link/author/created`). A note is a text-document page with
+  `system.attachedTo` set to its picture's page id (same journal); one whose picture is gone reads
+  as a separate document. Journals flagged `version: 2` held notes in `system.notes`: the active GM's
+  `migrateNotes` (at ready) turns a picture's into an attached note and appends a document's as its
+  last page, then flags the journal `version: 3`. Hidden is page ownership
   `{default: NONE}` (replaced whole, so no per-user entries remain); revealed inherits OWNER from
   the journal. A card that shows a page stores its UUID in `card.page`. Placements aren't stored on
   pages: they're found by scanning boards for cards that point at the page.
@@ -333,7 +349,7 @@ Card data shape (`scripts/cards.mjs`) and thread data shape (`scripts/links.mjs`
 `flags.dimancer_board.links.<id>`):
 
 ```js
-{ id, src, x, y, width, height, rotation, sort, title, notes, hidden, locked, link, author, created, pins }
+{ id, src, x, y, width, height, rotation, sort, title, hidden, locked, link, page, author, created, pins }
 { id, from, to, fromPin, toPin, color, author, created }   // undirected; one per pair of cards
 // pins: { [pinId]: { x, y } } as fractions (0–1) of the card's paper; "main" is the card's own pin
 // (top centre when absent). A thread's fromPin/toPin name a pin on each end ("main" by default).

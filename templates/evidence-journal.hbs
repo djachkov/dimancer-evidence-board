@@ -143,7 +143,12 @@
         <h1 class="mb-reading-title{{#if untitled}} untitled{{/if}}">{{card.title}}</h1>
         {{/if}}
         <div class="mb-reading-meta">
-          {{#if editable}}
+          {{#if noteOf}}
+          <button type="button" class="mb-chip mb-note-of" data-action="openPicture" data-page-id="{{noteOf.id}}"
+                  data-tooltip="DIMANCER_BOARD.Notes.BackToPicture">
+            <i class="fa-solid fa-paperclip" inert></i> {{localize "DIMANCER_BOARD.Notes.OnPicture" name=noteOf.title}}
+          </button>
+          {{else if editable}}
           <button type="button" class="mb-chip{{#unless category}} is-empty{{/unless}}" data-action="pickCategory"
                   {{#if category}}style="--swatch: {{category.color}}"{{/if}} data-tooltip="DIMANCER_BOARD.Journal.SetCategory">
             <i class="fa-solid {{#if category}}{{category.icon}}{{else}}fa-tag{{/if}}" inert></i>
@@ -164,16 +169,57 @@
         </div>
       </header>
 
-      <article class="mb-reading-notes">
-        {{#if editable}}
-        <prose-mirror name="notes" class="mb-prose" data-mb-editor data-document-uuid="{{uuid}}"
-                      data-placeholder="{{localize "DIMANCER_BOARD.Journal.NotesPlaceholder"}}" value="{{notes}}"></prose-mirror>
-        {{else if hasNotes}}
-        <div class="mb-prose">{{{notesHTML}}}</div>
+      {{!-- A picture's notes: text documents attached to it, each placeable on a board. --}}
+      <div class="mb-reading-notes">
+        {{#if showNotes}}
+        <header class="mb-notes-head">
+          <h3><i class="fa-solid fa-note-sticky" inert></i> {{localize "DIMANCER_BOARD.Notes.Title"}}</h3>
+          {{#if editable}}
+          <button type="button" class="mb-link" data-action="addNote"><i class="fa-solid fa-plus" inert></i> {{localize "DIMANCER_BOARD.Notes.Add"}}</button>
+          {{/if}}
+        </header>
+        {{#each notes}}
+        <article class="mb-note{{#if hidden}} is-hidden{{/if}}" data-note-id="{{id}}">
+          <header class="mb-note-head">
+            <span class="mb-note-grip" draggable="true" data-note-drag="{{id}}" data-tooltip="DIMANCER_BOARD.Notes.DragHint">
+              <i class="fa-solid fa-grip-vertical" inert></i>
+            </span>
+            {{#if editable}}
+            <input type="text" class="mb-note-title" name="noteTitle" data-note-id="{{id}}" value="{{title}}"
+                   placeholder="{{localize "DIMANCER_BOARD.Notes.Untitled"}}" aria-label="{{localize "DIMANCER_BOARD.Card.Title"}}">
+            {{else}}
+            <h4 class="mb-note-title{{#if untitled}} untitled{{/if}}">{{#if untitled}}{{localize "DIMANCER_BOARD.Notes.Untitled"}}{{else}}{{title}}{{/if}}</h4>
+            {{/if}}
+            <span class="mb-note-tools">
+              {{#if hidden}}<i class="fa-solid fa-eye-slash" data-tooltip="DIMANCER_BOARD.Journal.HiddenHint"></i>{{/if}}
+              {{#if placed}}<i class="fa-solid fa-thumbtack" data-tooltip="DIMANCER_BOARD.Journal.OnBoardsHint"></i>{{/if}}
+              {{#if canPlace}}
+              <button type="button" class="mb-bar-icon" data-action="placeNote" aria-label="{{localize "DIMANCER_BOARD.Journal.PlaceOn" name=boardName}}"
+                      data-tooltip="{{localize "DIMANCER_BOARD.Journal.PlaceOn" name=boardName}}"><i class="fa-solid fa-thumbtack" inert></i></button>
+              {{/if}}
+              <button type="button" class="mb-bar-icon" data-action="openNote" aria-label="{{localize "DIMANCER_BOARD.Notes.Open"}}"
+                      data-tooltip="DIMANCER_BOARD.Notes.Open"><i class="fa-solid fa-up-right-and-down-left-from-center" inert></i></button>
+              <button type="button" class="mb-bar-icon" data-action="noteMenu" aria-label="{{localize "DIMANCER_BOARD.Journal.More"}}"
+                      data-tooltip="DIMANCER_BOARD.Journal.More"><i class="fa-solid fa-ellipsis" inert></i></button>
+            </span>
+          </header>
+          {{#if editable}}
+          <prose-mirror name="note" class="mb-prose" data-mb-editor data-document-uuid="{{uuid}}" data-note-id="{{id}}"
+                        data-placeholder="{{localize "DIMANCER_BOARD.Notes.Write"}}" value="{{raw}}"></prose-mirror>
+          {{else if empty}}
+          <p class="mb-empty">{{localize "DIMANCER_BOARD.Document.Blank"}}</p>
+          {{else}}
+          <div class="mb-prose">{{{html}}}</div>
+          {{/if}}
+          {{#if multi}}
+          <button type="button" class="mb-link mb-note-more" data-action="openNote">{{pagesLabel}} · {{localize "DIMANCER_BOARD.Notes.ReadAll"}}</button>
+          {{/if}}
+        </article>
         {{else}}
-        <p class="mb-empty">{{localize "DIMANCER_BOARD.Journal.NoNotes"}}</p>
+        <p class="mb-empty">{{notesEmpty}}</p>
+        {{/each}}
         {{/if}}
-      </article>
+      </div>
 
       <footer class="mb-reading-foot">
         <p class="mb-reading-boards">
@@ -257,6 +303,7 @@
             {{> "modules/dimancer_board/templates/journal-card.hbs" card}}
             <span class="mb-cell-marks">
               {{#if card.placed}}<span data-tooltip="DIMANCER_BOARD.Journal.OnBoardsHint"><i class="fa-solid fa-thumbtack" inert></i>{{#if (gt card.placed 1)}} {{card.placed}}{{/if}}</span>{{/if}}
+              {{#if card.noteCount}}<span data-tooltip="{{localize "DIMANCER_BOARD.Notes.Count" count=card.noteCount}}"><i class="fa-solid fa-note-sticky" inert></i> {{card.noteCount}}</span>{{/if}}
               {{#if card.hidden}}<span data-tooltip="DIMANCER_BOARD.Journal.HiddenHint"><i class="fa-solid fa-eye-slash" inert></i></span>{{/if}}
             </span>
           </li>

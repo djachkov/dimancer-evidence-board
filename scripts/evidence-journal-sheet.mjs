@@ -15,10 +15,11 @@ import { parchmentCss } from "./journal-paper.mjs";
 import { seesHidden, visibleHTML } from "./hidden-text.mjs";
 import { cardView, contentSections, matchesQuery, pageTurn, styleVars } from "./journal-cards.mjs";
 import {
-  boardPlacements, canEditJournal, canEditPage, canSeePage, createEvidencePage, deleteEvidence, evidenceJournals,
-  isDefaultJournal, journalItems, journalOrganizer, journalStyleOf, movePage, placeOnBoard, promptNewJournal,
-  setDefaultJournal, setPageHidden
+  addNote, attachNote, boardPlacements, canEditJournal, canEditPage, canSeePage, createEvidencePage, deleteEvidence,
+  detachNote, evidenceJournals, isDefaultJournal, journalItems, journalOrganizer, journalStyleOf, movePage, notesOf,
+  pictureOf, placeNote, placeOnBoard, promptNewJournal, setDefaultJournal, setPageHidden
 } from "./journal-store.mjs";
+import { hasContent, isAttachedNote, isPicture, notesByPicture } from "./journal-pages.mjs";
 
 const { DocumentSheetV2, HandlebarsApplicationMixin } = foundry.applications.api;
 const DRAG_TYPE = "application/x-dimancer-board";
@@ -67,8 +68,9 @@ const isTyping = el => !!el?.closest?.("input, textarea, select, [contenteditabl
  *   contact sheet of the evidence, each piece drawn as a board draws it in the journal's card style
  *   (polaroids, A4 sheets, parchment, holo panels), grouped by chapter.
  * - Reading: one piece. The left page shows it large (a zoomable picture in its frame, a document's
- *   sheet written in place, a PDF's first page); the right page its title, category and notes,
- *   typeset for reading and written in place, with the boards it's on at the foot. ‹ › (or the
+ *   sheet written in place, a PDF's first page); the right page its title and category, and for a
+ *   picture its notes (text documents attached to it, written in place and placeable on a board),
+ *   with the boards it's on at the foot. ‹ › (or the
  *   arrow keys) turn to the previous or next piece; Esc goes back to the contents.
  *
  * The bar's journal button switches to another journal, makes this one the user's default (where
@@ -122,7 +124,12 @@ export default class EvidenceJournalSheet extends HandlebarsApplicationMixin(Doc
       actual: EvidenceJournalSheet.#onActual,
       openLink: EvidenceJournalSheet.#onOpenLink,
       journals: EvidenceJournalSheet.#onJournals,
-      makeDefault: EvidenceJournalSheet.#onMakeDefault
+      makeDefault: EvidenceJournalSheet.#onMakeDefault,
+      addNote: EvidenceJournalSheet.#onAddNote,
+      placeNote: EvidenceJournalSheet.#onPlaceNote,
+      openNote: EvidenceJournalSheet.#onOpenNote,
+      noteMenu: EvidenceJournalSheet.#onNoteMenu,
+      openPicture: EvidenceJournalSheet.#onOpenPicture
     }
   };
 
@@ -159,6 +166,8 @@ export default class EvidenceJournalSheet extends HandlebarsApplicationMixin(Doc
   #searchFocus = null;
   /** The reading order, from the last render (for page turning). */
   #order = [];
+  /** What ‹ › turn through from the piece being read (a note turns through its picture's notes). */
+  #turnOrder = [];
   /** @type {((ev: KeyboardEvent) => void)|null} */
   #keyListener = null;
   /** The zoomable picture; it outlives re-renders, so zoom and pan survive live updates. */
@@ -216,8 +225,12 @@ export default class EvidenceJournalSheet extends HandlebarsApplicationMixin(Doc
     const gm = game.user.isGM;
     const editable = canEditJournal(entry);
     const index = boardPlacements();
-    const allItems = journalItems(entry, index).filter(i => gm || canSeePage(entry.pages.get(i.id)));
-    let items = allItems;
+    const everyItem = journalItems(entry, index);
+    const allItems = everyItem.filter(i => gm || canSeePage(entry.pages.get(i.id)));
+    // Notes show inside their picture, not in the contents (even when the picture is hidden from this user).
+    const pictureIds = new Set(everyItem.filter(isPicture).map(i => i.id));
+    const notesMap = notesByPicture(allItems);
+    let items = allItems.filter(i => !isAttachedNote(i, pictureIds));
     if ( this.#placement === "placed" ) items = items.filter(i => i.placements.length);
     else if ( this.#placement === "unplaced" ) items = items.filter(i => !i.placements.length);
     const cats = categoriesOf(this.organizer);
@@ -233,12 +246,15 @@ export default class EvidenceJournalSheet extends HandlebarsApplicationMixin(Doc
       const c = r.card;
       const cat = catById.get(c.category) ?? null;
       const text = c.kind === "document" ? plainText(c.docPages.join(" ")) : "";
+      const notes = notesMap.get(c.id) ?? [];
+      const notesText = notes.map(n => `${n.title} ${plainText(n.docPages.join(" "))}`).join(" ");
       return {
         id: c.id,
-        search: `${c.title} ${plainText(c.notes)} ${text} ${cat?.name ?? ""}`.toLowerCase(),
+        search: `${c.title} ${text} ${notesText} ${cat?.name ?? ""}`.toLowerCase(),
         card: {
           ...cardView(c, { style, category: cat, text: plainText(c.docPages[0] ?? ""), untitled: untitled(c.kind) }),
-          pagesLabel: t("Document.Pages", { count: Math.max(1, c.docPages.length) })
+          pagesLabel: t("Document.Pages", { count: Math.max(1, c.docPages.length) }),
+          noteCount: notes.length
         }
       };
     };
@@ -271,10 +287,14 @@ export default class EvidenceJournalSheet extends HandlebarsApplicationMixin(Doc
     let selected = null;
     if ( selectedPage && (gm || canSeePage(selectedPage)) ) {
       const item = allItems.find(i => i.id === selectedPage.id);
-      if ( item ) selected = await this.#readingContext(selectedPage, item, catById, style);
+      if ( item ) selected = await this.#readingContext(selectedPage, item, catById, style, notesMap);
     }
     if ( !selected ) this.#selected = null;
-    const order = this.#order.includes(this.#selected) ? this.#order : allItems.map(i => i.id);
+    // A note turns through its picture and the picture's other notes; anything else, the contents.
+    const notePicture = selected && pictureOf(selectedPage);
+    const order = notePicture ? [notePicture.id, ...(notesMap.get(notePicture.id) ?? []).map(n => n.id)]
+      : (this.#order.includes(this.#selected) ? this.#order : items.map(i => i.id));
+    this.#turnOrder = order;
     const turn = selected ? pageTurn(order, selected.id) : null;
 
     return {
@@ -299,7 +319,7 @@ export default class EvidenceJournalSheet extends HandlebarsApplicationMixin(Doc
   }
 
   /** The reading spread for one page. */
-  async #readingContext(page, item, catById, style) {
+  async #readingContext(page, item, catById, style, notesMap) {
     const editable = canEditPage(page);
     const board = canvas.scene;
     const onCurrent = item.placements.find(p => p.sceneId === board?.id);
@@ -316,6 +336,7 @@ export default class EvidenceJournalSheet extends HandlebarsApplicationMixin(Doc
     // Pages aren't cleaned by the server (it only cleans single HTML fields), so clean them here,
     // both for showing and for the editor's starting value.
     const docPageRaw = isDocument ? foundry.utils.cleanHTML(docPages[this.#docPage] ?? "") : "";
+    const notePicture = pictureOf(page);
     return {
       card,
       isDocument,
@@ -336,9 +357,11 @@ export default class EvidenceJournalSheet extends HandlebarsApplicationMixin(Doc
       title: item.title,
       untitled: !item.title,
       src: item.src,
-      notes: item.notes,
-      notesHTML: await TE.enrichHTML(visibleHTML(item.notes), { secrets: seesHidden(), relativeTo: page }),
-      hasNotes: !!plainText(item.notes).trim() || /<(img|hr|table)/i.test(visibleHTML(item.notes)),
+      // A picture's notes; a note names its picture instead (and has no category of its own).
+      showNotes: isPicture(item),
+      notes: isPicture(item) ? await Promise.all((notesMap.get(item.id) ?? []).map(n => this.#noteContext(n, board))) : [],
+      notesEmpty: t(editable ? "Notes.EmptyEditable" : "Notes.Empty"),
+      noteOf: notePicture ? { id: notePicture.id, title: notePicture.name || t("Card.Untitled") } : null,
       editable,
       hidden: item.hidden,
       category,
@@ -347,6 +370,31 @@ export default class EvidenceJournalSheet extends HandlebarsApplicationMixin(Doc
       boardName: isBoard(board) ? board.name : null,
       link: item.link ? { uuid: item.link, name: link?.name ?? t("Journal.Source") } : null,
       author: game.users.get(item.author)?.name ?? null
+    };
+  }
+
+  /** One note in its picture's reading spread: its first page, written in place. */
+  async #noteContext(note, board) {
+    const page = this.document.pages.get(note.id);
+    const TE = foundry.applications.ux.TextEditor.implementation;
+    const raw = foundry.utils.cleanHTML(note.docPages[0] ?? "");
+    const visible = visibleHTML(raw);
+    const pageCount = Math.max(1, note.docPages.length);
+    return {
+      id: note.id,
+      uuid: note.uuid,
+      title: note.title,
+      untitled: !note.title,
+      raw,
+      html: await TE.enrichHTML(visible, { secrets: seesHidden(), relativeTo: page }),
+      empty: !hasContent(visible),
+      multi: pageCount > 1,
+      pagesLabel: t("Document.Pages", { count: pageCount }),
+      editable: canEditPage(page),
+      hidden: note.hidden,
+      placed: note.placements.length,
+      canPlace: isBoard(board) && canEditBoard(board) && !note.placements.some(p => p.sceneId === board.id),
+      boardName: isBoard(board) ? board.name : null
     };
   }
 
@@ -467,9 +515,30 @@ export default class EvidenceJournalSheet extends HandlebarsApplicationMixin(Doc
         else title.value = page.name;
       });
     }
-    el.querySelector(".mb-reading prose-mirror[name=notes]")?.addEventListener("change", ev => {
-      page.update({ "system.notes": ev.target.value ?? "" });
-    });
+    // A note: its first page is written in place, its title above it.
+    for ( const editor of el.querySelectorAll(".mb-reading prose-mirror[name=note]") ) {
+      editor.addEventListener("change", ev => {
+        const note = this.document.pages.get(editor.dataset.noteId);
+        if ( !note ) return;
+        const pages = this.#docPages(note);
+        pages[0] = ev.target.value ?? "";
+        note.update({ "system.pages": pages });
+      });
+    }
+    for ( const input of el.querySelectorAll(".mb-reading input[name=noteTitle]") ) {
+      input.addEventListener("keydown", ev => {
+        if ( ev.key === "Enter" ) {
+          ev.preventDefault();
+          input.blur();
+        }
+      });
+      input.addEventListener("change", () => {
+        const note = this.document.pages.get(input.dataset.noteId);
+        const name = input.value.replace(/\s+/g, " ").trim();
+        if ( note && name && (name !== note.name) ) note.update({ name });
+        else if ( note ) input.value = note.name;
+      });
+    }
     // A text document's page: the whole list of pages is written back with this one replaced.
     el.querySelector(".mb-exhibit prose-mirror[name=docPage]")?.addEventListener("change", ev => {
       const pages = this.#docPages(page);
@@ -566,6 +635,16 @@ export default class EvidenceJournalSheet extends HandlebarsApplicationMixin(Doc
     book.addEventListener("dragstart", ev => {
       const node = ev.target.closest?.("[draggable=true]");
       if ( !node ) return;
+      // A note's handle: dropped on a board, the note is placed there (tied to its picture).
+      if ( node.dataset.noteDrag ) {
+        const note = this.document.pages.get(node.dataset.noteDrag);
+        if ( !note ) return;
+        ev.dataTransfer.setData("text/plain", JSON.stringify({ type: "JournalEntryPage", uuid: note.uuid }));
+        ev.dataTransfer.effectAllowed = "copy";
+        const paper = node.closest(".mb-note");
+        if ( paper ) ev.dataTransfer.setDragImage(paper, 24, 16);
+        return;
+      }
       if ( node.dataset.cardId ) {
         const page = this.document.pages.get(node.dataset.cardId);
         ev.dataTransfer.setData(DRAG_TYPE, JSON.stringify({ type: "card", id: node.dataset.cardId }));
@@ -671,8 +750,7 @@ export default class EvidenceJournalSheet extends HandlebarsApplicationMixin(Doc
   }
 
   #turn(step) {
-    const order = this.#order.includes(this.#selected) ? this.#order : this.document.pages.contents.map(p => p.id);
-    const { prev, next } = pageTurn(order, this.#selected);
+    const { prev, next } = pageTurn(this.#turnOrder, this.#selected);
     const id = step < 0 ? prev : next;
     if ( id ) this.#select(id);
   }
@@ -708,6 +786,10 @@ export default class EvidenceJournalSheet extends HandlebarsApplicationMixin(Doc
     const canPlace = isBoard(board) && canEditBoard(board) && !placements.some(p => p.sceneId === board.id);
     const reading = this.#selected === pageId;
     const esc = foundry.utils.escapeHTML;
+    // A note lives with its picture: no category, folder or journal of its own.
+    const isNote = !!pictureOf(page);
+    const written = (page.system.kind === "document") && !page.src;
+    const canAttach = editable && written && !isNote && this.#pictures().length;
     showMenu(x, y, menuItems([
       !reading && { action: "read", icon: "fa-book-open", label: t("Journal.Read") },
       canPlace && { action: "place", icon: "fa-thumbtack", label: t("Journal.PlaceHere") },
@@ -720,14 +802,18 @@ export default class EvidenceJournalSheet extends HandlebarsApplicationMixin(Doc
       ...(game.user.isGM ? placements.map(p => ({ action: "jumpAll", data: { scene: p.sceneId, card: p.cardId }, icon: "fa-people-arrows", label: t("Journal.JumpEveryone", { name: esc(p.sceneName) }) })) : []),
       game.user.isGM && { action: "hide", icon: page.ownership.default === 0 ? "fa-eye" : "fa-eye-slash", label: t(page.ownership.default === 0 ? "Journal.Reveal" : "Journal.Hide") },
       editable && { separator: true },
-      editable && { action: "category", icon: "fa-tag", label: t("Category.Set") },
-      editable && page.system.folder && { action: "unfile", icon: "fa-arrow-turn-up", label: t("Folder.ToRoot") },
-      ...(editable ? this.#otherJournals().map(j => ({ action: "move", data: { journal: j.id }, icon: "fa-book-bookmark", label: t("Journal.MoveTo", { name: esc(j.name) }) })) : []),
+      editable && isNote && { action: "detach", icon: "fa-file-export", label: t("Notes.Detach") },
+      canAttach && { action: "attach", icon: "fa-paperclip", label: t("Notes.AttachTo") },
+      editable && !isNote && { action: "category", icon: "fa-tag", label: t("Category.Set") },
+      editable && !isNote && page.system.folder && { action: "unfile", icon: "fa-arrow-turn-up", label: t("Folder.ToRoot") },
+      ...(editable && !isNote ? this.#otherJournals().map(j => ({ action: "move", data: { journal: j.id }, icon: "fa-book-bookmark", label: t("Journal.MoveTo", { name: esc(j.name) }) })) : []),
       editable && { action: "delete", icon: "fa-trash", label: t("Journal.Delete"), danger: true }
     ]), (action, button) => {
       switch ( action ) {
         case "read": return this.#select(pageId);
-        case "place": return placeOnBoard(page);
+        case "place": return isNote ? placeNote(page) : placeOnBoard(page);
+        case "detach": return detachNote(page);
+        case "attach": return this.#pickPicture(page, x, y);
         case "jump": return focusCard(game.scenes.get(button.dataset.scene), button.dataset.card);
         case "image": return this.#openImage(page);
         case "show": return this.#showPlayers(page);
@@ -737,6 +823,56 @@ export default class EvidenceJournalSheet extends HandlebarsApplicationMixin(Doc
         case "move": return this.#move(page, game.journal.get(button.dataset.journal));
         case "hide": return setPageHidden(page, page.ownership.default !== 0);
         case "delete": return this.#confirmDelete(page);
+      }
+    });
+  }
+
+  /** This journal's pictures (images and PDFs) this user can see, in journal order. */
+  #pictures() {
+    return journalItems(this.document).filter(i => isPicture(i) && canSeePage(this.document.pages.get(i.id)));
+  }
+
+  /** Attach a separate text document to a picture, chosen from a menu. */
+  #pickPicture(page, x, y) {
+    const esc = foundry.utils.escapeHTML;
+    showMenu(x, y, menuItems([
+      { heading: t("Notes.AttachTo") },
+      ...this.#pictures().map(p => ({
+        action: "picture", data: { page: p.id }, icon: p.kind === "document" ? "fa-file-pdf" : "fa-image",
+        label: esc(p.title || t("Card.Untitled"))
+      }))
+    ]), (action, button) => {
+      const picture = this.document.pages.get(button.dataset.page);
+      if ( picture ) attachNote(page, picture);
+    });
+  }
+
+  /** The menu of one note in its picture's reading spread. */
+  #noteMenu(noteId, x, y) {
+    const note = this.document.pages.get(noteId);
+    if ( !note ) return;
+    const editable = canEditPage(note);
+    const placements = boardPlacements().get(note.uuid) ?? [];
+    const board = canvas.scene;
+    const canPlace = isBoard(board) && canEditBoard(board) && !placements.some(p => p.sceneId === board.id);
+    const hidden = note.ownership.default === 0;
+    const esc = foundry.utils.escapeHTML;
+    showMenu(x, y, menuItems([
+      { action: "open", icon: "fa-book-open", label: t("Notes.Open") },
+      canPlace && { action: "place", icon: "fa-thumbtack", label: t("Journal.PlaceOn", { name: esc(board.name) }) },
+      ...placements.map(p => ({ action: "jump", data: { scene: p.sceneId, card: p.cardId }, icon: "fa-location-crosshairs", label: t("Journal.JumpTo", { name: esc(p.sceneName) }) })),
+      game.user.isGM && { action: "hide", icon: hidden ? "fa-eye" : "fa-eye-slash", label: t(hidden ? "Journal.Reveal" : "Journal.Hide") },
+      editable && { separator: true },
+      editable && { action: "detach", icon: "fa-file-export", label: t("Notes.Detach") },
+      editable && { action: "delete", icon: "fa-trash", label: t("Notes.Delete"), danger: true }
+    ]), (action, button) => {
+      switch ( action ) {
+        case "open": return this.#select(noteId);
+        case "place": return placeNote(note);
+        case "jump": return focusCard(game.scenes.get(button.dataset.scene), button.dataset.card);
+        case "hide": return setPageHidden(note, !hidden);
+        case "detach": return detachNote(note);
+        case "delete": return this.#confirmDelete(note);
       }
     });
   }
@@ -765,10 +901,12 @@ export default class EvidenceJournalSheet extends HandlebarsApplicationMixin(Doc
   /** Delete a page; if it's pinned somewhere, ask whether its cards go too. */
   async #confirmDelete(page) {
     const placed = (boardPlacements().get(page.uuid) ?? []).length;
+    const notes = notesOf(page).length;
     const esc = foundry.utils.escapeHTML;
     const choice = await foundry.applications.api.DialogV2.wait({
       window: { title: t("Journal.Delete") },
-      content: `<p>${t(placed ? "Journal.DeletePlaced" : "Journal.DeleteConfirm", { name: esc(page.name), count: placed })}</p>`,
+      content: `<p>${t(placed ? "Journal.DeletePlaced" : "Journal.DeleteConfirm", { name: esc(page.name), count: placed })}</p>`
+        + (notes ? `<p>${t(notes === 1 ? "Notes.DeleteTooOne" : "Notes.DeleteToo", { count: notes })}</p>` : ""),
       buttons: [
         placed && { action: "boards", label: t("Journal.DeleteEverywhere"), icon: "fa-solid fa-trash" },
         { action: "page", label: t(placed ? "Journal.DeleteKeepCards" : "Journal.Delete"), icon: "fa-solid fa-book", default: !placed },
@@ -972,7 +1110,40 @@ export default class EvidenceJournalSheet extends HandlebarsApplicationMixin(Doc
 
   static #onPlace() {
     const page = this.document.pages.get(this.#selected);
-    if ( page ) placeOnBoard(page);
+    if ( page ) return pictureOf(page) ? placeNote(page) : placeOnBoard(page);
+  }
+
+  /** A new note on the picture being read. */
+  static async #onAddNote() {
+    const picture = this.document.pages.get(this.#selected);
+    if ( !picture || !canEditPage(picture) ) return;
+    const note = await addNote(picture);
+    // Once it's drawn, start writing in it.
+    if ( note ) setTimeout(() => {
+      const editor = this.element?.querySelector(`.mb-note[data-note-id="${note.id}"] prose-mirror`);
+      editor?.querySelector("[contenteditable]")?.focus();
+    }, 150);
+  }
+
+  static #onPlaceNote(event, target) {
+    const note = this.document.pages.get(target.closest("[data-note-id]")?.dataset.noteId);
+    if ( note ) placeNote(note);
+  }
+
+  static #onOpenNote(event, target) {
+    const id = target.closest("[data-note-id]")?.dataset.noteId;
+    if ( id ) this.#select(id);
+  }
+
+  static #onNoteMenu(event, target) {
+    const id = target.closest("[data-note-id]")?.dataset.noteId;
+    const r = target.getBoundingClientRect();
+    if ( id ) this.#noteMenu(id, r.left, r.bottom + 4);
+  }
+
+  /** From a note back to its picture. */
+  static #onOpenPicture(event, target) {
+    if ( target.dataset.pageId ) this.#select(target.dataset.pageId);
   }
 
   static #onJump(event, target) {

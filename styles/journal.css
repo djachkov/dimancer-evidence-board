@@ -1257,6 +1257,123 @@ button.mb-chip {
   padding-right: 8px;
 }
 
+/* A picture's notes: each a slip of paper, written in place */
+.dimancer-board-journal .mb-notes-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.dimancer-board-journal .mb-notes-head h3 {
+  margin: 0;
+  border: none;
+  color: var(--mb-ink-soft);
+  font-family: var(--mb-ui);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.dimancer-board-journal .mb-note {
+  position: relative;
+  margin: 0 0 12px;
+  padding: 8px 12px 10px;
+  border: 1px solid var(--mb-rule);
+  border-left: 3px solid var(--accent, var(--mb-accent));
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--mb-paper), white 35%);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 12%);
+}
+
+.dimancer-board-journal .mb-book[data-style="holo"] .mb-note {
+  background: color-mix(in srgb, var(--mb-paper), white 4%);
+}
+
+.dimancer-board-journal .mb-note.is-hidden {
+  border-left-color: #b0392a;
+}
+
+.dimancer-board-journal .mb-note-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.dimancer-board-journal .mb-note-grip {
+  flex: none;
+  color: var(--mb-ink-soft);
+  font-size: 12px;
+  opacity: 0.5;
+  cursor: grab;
+}
+
+.dimancer-board-journal .mb-note:hover .mb-note-grip {
+  opacity: 1;
+}
+
+.dimancer-board-journal .mb-note-title {
+  flex: 1;
+  min-width: 0;
+  height: auto;
+  margin: 0;
+  padding: 0 0 1px;
+  border: none;
+  border-bottom: 1px dashed transparent;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--mb-ink);
+  font-family: var(--mb-display);
+  font-size: 18px;
+  font-weight: normal;
+  line-height: 1.2;
+  outline: none;
+}
+
+.dimancer-board-journal input.mb-note-title:hover { border-bottom-color: var(--mb-rule); }
+.dimancer-board-journal input.mb-note-title:focus { border-bottom-color: var(--mb-ink-soft); }
+.dimancer-board-journal .mb-note-title.untitled { color: var(--mb-ink-soft); font-style: italic; }
+
+.dimancer-board-journal .mb-note-tools {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--mb-ink-soft);
+  font-size: 11px;
+}
+
+.dimancer-board-journal .mb-note-tools > i {
+  margin: 0 4px;
+}
+
+.dimancer-board-journal .mb-note-tools .mb-bar-icon {
+  width: 24px;
+  height: 24px;
+  border: none;
+  background: transparent;
+  color: var(--mb-ink-soft);
+  font-size: 12px;
+}
+
+.dimancer-board-journal .mb-note-tools .mb-bar-icon:hover {
+  background: color-mix(in srgb, var(--mb-ink), transparent 90%);
+  color: var(--mb-ink);
+}
+
+.dimancer-board-journal .mb-note .mb-prose {
+  min-height: 2.5em;
+}
+
+.dimancer-board-journal .mb-note-more {
+  margin-top: 4px;
+  font-size: 12.5px;
+}
+
 .dimancer-board-journal .mb-reading-foot {
   flex: none;
   display: flex;
@@ -1487,6 +1604,11 @@ button.mb-chip {
 
 .dimancer-board-journal .mb-doc-sheet prose-mirror.mb-prose .ProseMirror {
   min-height: 100%;
+}
+
+/* A note's slip grows with what's written in it */
+.dimancer-board-journal .mb-note prose-mirror.mb-prose .ProseMirror {
+  min-height: 2.5em;
 }
 
 .dimancer-board-journal prose-mirror.mb-prose .ProseMirror.mb-empty-doc::before {
