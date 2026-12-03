@@ -12,6 +12,7 @@ import { openLinked } from "./sources.mjs";
 import { openAddEvidence } from "./add-evidence.mjs";
 import ImageStage from "./image-stage.mjs";
 import { parchmentCss } from "./journal-paper.mjs";
+import { seesHidden, visibleHTML } from "./hidden-text.mjs";
 import { cardView, contentSections, matchesQuery, pageTurn, styleVars } from "./journal-cards.mjs";
 import {
   boardPlacements, canEditJournal, canEditPage, canSeePage, createEvidencePage, deleteEvidence, evidenceJournals,
@@ -26,12 +27,13 @@ const SORTS = ["board", "name", "newest"];
 const PLACEMENTS = ["all", "placed", "unplaced"];
 
 /**
- * Plain text of some HTML, for searching notes and pages. Parsed into an inert document, so nothing
- * in it loads or runs (an element of the live page would fetch images and fire their handlers).
+ * Plain text of some HTML, for searching notes and pages, without what's hidden from this user.
+ * Parsed into an inert document, so nothing in it loads or runs (an element of the live page would
+ * fetch images and fire their handlers).
  */
 const parser = new DOMParser();
 function plainText(html) {
-  return parser.parseFromString(`<body>${html ?? ""}</body>`, "text/html").body.textContent ?? "";
+  return parser.parseFromString(`<body>${visibleHTML(html)}</body>`, "text/html").body.textContent ?? "";
 }
 
 /** Per-viewer preferences (view, sort, placement filter, collapsed groups), in browser storage. */
@@ -325,7 +327,7 @@ export default class EvidenceJournalSheet extends HandlebarsApplicationMixin(Doc
       docPage: this.#docPage + 1,
       docPageCount: docPages.length,
       docPageRaw,
-      docPageHTML: isDocument ? await TE.enrichHTML(docPageRaw, { secrets: editable, relativeTo: page }) : "",
+      docPageHTML: isDocument ? await TE.enrichHTML(visibleHTML(docPageRaw), { secrets: seesHidden(), relativeTo: page }) : "",
       docPageEmpty: !plainText(docPageRaw).trim(),
       isFirstDocPage: this.#docPage === 0,
       isLastDocPage: this.#docPage >= docPages.length - 1,
@@ -335,8 +337,8 @@ export default class EvidenceJournalSheet extends HandlebarsApplicationMixin(Doc
       untitled: !item.title,
       src: item.src,
       notes: item.notes,
-      notesHTML: await TE.enrichHTML(item.notes, { secrets: editable, relativeTo: page }),
-      hasNotes: !!plainText(item.notes).trim() || /<(img|hr|table)/i.test(item.notes),
+      notesHTML: await TE.enrichHTML(visibleHTML(item.notes), { secrets: seesHidden(), relativeTo: page }),
+      hasNotes: !!plainText(item.notes).trim() || /<(img|hr|table)/i.test(visibleHTML(item.notes)),
       editable,
       hidden: item.hidden,
       category,

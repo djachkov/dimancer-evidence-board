@@ -320,7 +320,7 @@
       "EmptySection": "Nothing here yet. Drag evidence onto this chapter to file it.",
       "CardHint": "Click to read it, double-click to go to it on its board, drag onto a board to pin it",
       "SearchHint": "Search titles, notes and text (/)",
-      "NotesPlaceholder": "Write your notes here. Type / for headings, lists, quotes and secrets.",
+      "NotesPlaceholder": "Write your notes here. Type / for headings, lists and quotes.",
       "OnBoardsShort": "On",
       "SetCategory": "Set a category",
       "NoCategory": "No category",
@@ -404,7 +404,7 @@
       "Numbered": "Numbered list",
       "Link": "Link",
       "LinkApply": "Apply",
-      "Secret": "Secret (only owners see it)",
+      "Secret": "Hide from players (again: make it plain text)",
       "SlashHint": "Insert a block",
       "Block": {
         "paragraph": "Text",
@@ -414,7 +414,7 @@
         "bullet": "Bulleted list",
         "ordered": "Numbered list",
         "quote": "Quote",
-        "secret": "Secret",
+        "secret": "Hidden from players",
         "divider": "Divider",
         "code": "Code"
       }
@@ -445,6 +445,19 @@
       "PrivateHintGM": "Only GMs can open it.",
       "MakeDefault": "Make it my default journal",
       "MakeDefaultHint": "Evidence you take off a board is filed here."
+    },
+    "Hidden": {
+      "Menu": "Players",
+      "HideText": "Hide selected text from players",
+      "HideParagraph": "Hide paragraph from players",
+      "HideParagraphs": "Hide paragraphs from players",
+      "Reveal": "Reveal to players",
+      "HideAgain": "Hide from players again",
+      "Unhide": "Make it plain text",
+      "BrowserMenu": "Shift + right-click: browser menu",
+      "LabelHidden": "Hidden from players",
+      "LabelRevealed": "Revealed to players",
+      "Locked": "The GM has hidden part of this text; that part can't be changed."
     }
   },
   "TYPES": {

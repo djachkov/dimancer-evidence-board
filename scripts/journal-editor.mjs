@@ -1,5 +1,7 @@
 import { MODULE_ID } from "./constants.mjs";
 import { DIVIDER_RULE, SLASH_ITEMS, filterSlashItems, markRuleFor, slashQuery } from "./editor-rules.mjs";
+import { hiddenActive, hiddenPlugin, hideBlocks, toggleHidden } from "./editor-hidden.mjs";
+import { seesHidden } from "./hidden-text.mjs";
 
 /**
  * The Evidence Journal's text editor: Foundry's own ProseMirror engine (so content links, dropped
@@ -9,7 +11,8 @@ import { DIVIDER_RULE, SLASH_ITEMS, filterSlashItems, markRuleFor, slashQuery } 
  * - always editable: click into the text and type; it saves itself a moment after you stop, and
  *   when you leave the field (Ctrl+S saves at once);
  * - a small toolbar floats over selected text (bold, italic, underline, strikethrough, headings,
- *   quote, lists, link, secret);
+ *   quote, lists, link, and for a GM hide from players);
+ * - a GM's right-click hides text from players and reveals it (scripts/editor-hidden.mjs);
  * - "/" at the start of a line (or after a space) opens a menu of blocks to insert, filtered as you
  *   type, chosen with the arrow keys and Enter;
  * - Markdown-style shortcuts format as you type: **bold**, *italic*, ~~strike~~, `code`, and a
@@ -43,6 +46,7 @@ function onPlugins(event) {
   plugins.mbToolbar = toolbarPlugin();
   plugins.mbAutosave = autosavePlugin(el);
   plugins.mbPlaceholder = placeholderPlugin(el.dataset.placeholder ?? "");
+  plugins.mbHidden = hiddenPlugin();
 }
 
 /* -------------------------------------------- */
@@ -118,8 +122,6 @@ function insertDivider(state, dispatch) {
   return true;
 }
 
-const secretAttrs = () => ({ id: `secret-${foundry.utils.randomID()}` });
-
 /** Ask for a link's address; an empty one removes the link. */
 async function editLink(view) {
   const s = schema();
@@ -155,7 +157,7 @@ function blockCommand(id) {
     case "bullet": return ProseMirror.list.wrapInList(s.nodes.bullet_list);
     case "ordered": return ProseMirror.list.wrapInList(s.nodes.ordered_list);
     case "quote": return commands.wrapIn(s.nodes.blockquote);
-    case "secret": return (state, dispatch) => commands.wrapIn(s.nodes.secret, secretAttrs())(state, dispatch);
+    case "secret": return hideBlocks;
     case "divider": return insertDivider;
     case "code": return commands.setBlockType(s.nodes.code_block);
   }
@@ -171,7 +173,7 @@ function toolbarButtons() {
   const s = schema();
   const { commands } = ProseMirror;
   const mark = type => [state => markActive(state, type), commands.toggleMark(type)];
-  return [
+  const buttons = [
     ["bold", "fa-bold", "Bold", ...mark(s.marks.strong)],
     ["italic", "fa-italic", "Italic", ...mark(s.marks.em)],
     ["underline", "fa-underline", "Underline", ...mark(s.marks.underline)],
@@ -183,9 +185,10 @@ function toolbarButtons() {
     ["bullet", "fa-list-ul", "Bullets", state => ancestorDepth(state, s.nodes.bullet_list) >= 0, toggleList(s.nodes.bullet_list)],
     ["ordered", "fa-list-ol", "Numbered", state => ancestorDepth(state, s.nodes.ordered_list) >= 0, toggleList(s.nodes.ordered_list)],
     null,
-    ["link", "fa-link", "Link", state => markActive(state, s.marks.link), "link"],
-    ["secret", "fa-user-secret", "Secret", state => ancestorDepth(state, s.nodes.secret) >= 0, toggleWrap(s.nodes.secret, secretAttrs)]
+    ["link", "fa-link", "Link", state => markActive(state, s.marks.link), "link"]
   ];
+  if ( seesHidden() ) buttons.push(["secret", "fa-eye-slash", "Secret", hiddenActive, toggleHidden]);
+  return buttons;
 }
 
 class Toolbar {
@@ -260,6 +263,8 @@ function toolbarPlugin() {
 
 const slashKey = new ProseMirror.PluginKey("mbSlash");
 const slashLabel = item => t(`Block.${item.id}`);
+/** Only a GM can hide text from players. */
+const slashItems = () => (seesHidden() ? SLASH_ITEMS : SLASH_ITEMS.filter(i => i.id !== "secret"));
 
 /** The menu's state for an editor state: where the "/…" is, what it matches, which is chosen. */
 function slashState(state, prev, meta) {
@@ -271,7 +276,7 @@ function slashState(state, prev, meta) {
   const from = $from.pos - query.length - 1;
   // Esc closes the menu until the slash is gone.
   if ( meta?.close || (prev?.closed && (prev.from === from)) ) return { from, to: $from.pos, query, closed: true, items: [], index: 0 };
-  const items = filterSlashItems(SLASH_ITEMS, query, slashLabel);
+  const items = filterSlashItems(slashItems(), query, slashLabel);
   const sameQuery = prev && !prev.closed && (prev.from === from) && (prev.query === query);
   let index = meta?.index ?? (sameQuery ? prev.index : 0);
   index = items.length ? ((index % items.length) + items.length) % items.length : 0;

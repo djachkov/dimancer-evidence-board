@@ -1,5 +1,6 @@
 import { MODULE_ID } from "./constants.mjs";
 import { EVIDENCE_TYPE } from "./journal-pages.mjs";
+import { seesHidden, visibleHTML } from "./hidden-text.mjs";
 
 /**
  * The "evidence" Journal page type (stored as "dimancer_board.evidence"): either an image (the page's
@@ -56,7 +57,8 @@ export function makeEvidencePageSheet() {
       context.notesField = page.system.schema.fields.notes;
       context.notes = page.system.notes;
       const TE = foundry.applications.ux.TextEditor.implementation;
-      const enrich = html => TE.enrichHTML(html, { secrets: page.isOwner, relativeTo: page });
+      // Text hidden from players stays GM-only, even for a player who owns the page.
+      const enrich = html => TE.enrichHTML(visibleHTML(html), { secrets: seesHidden(), relativeTo: page });
       context.notesHTML = await enrich(page.system.notes);
       context.isDocument = page.system.kind === "document";
       // Pages aren't cleaned by the server (it only cleans single HTML fields), so clean them here.

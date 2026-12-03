@@ -202,14 +202,29 @@ any scene, laid out as an open notebook. Double-clicking evidence on a board ope
   It saves itself a moment after you stop and when you click away (Ctrl+S saves at once); the foot
   of the page says *Saving…* / *Saved*. There's no edit button and no menubar:
   - select text for a small toolbar: bold, italic, underline, strikethrough, heading, subheading,
-    quote, bulleted and numbered lists, link, and secret (a block only owners see);
+    quote, bulleted and numbered lists, link, and (GM) hide from players;
   - type **/** at the start of a line (or after a space) for a menu of blocks to insert (text,
-    headings, lists, quote, secret, divider, code), filtered as you type, picked with ↑ ↓ and Enter;
+    headings, lists, quote, divider, code, and for a GM a hidden paragraph), filtered as you type,
+    picked with ↑ ↓ and Enter;
   - Markdown-style shortcuts format as you type: `**bold**`, `*italic*` or `_italic_`,
     `~~strikethrough~~`, `` `code` ``, `# ` to `###### ` for headings, `- ` or `1. ` for lists, `> `
     for a quote, and `---` for a divider.
   It's Foundry's own editor underneath, so dragging an Actor, Item or page in still makes a link,
-  `@UUID[…]` links and secrets work, pasted images upload, and Ctrl+Z undoes.
+  `@UUID[…]` links work, pasted images upload, and Ctrl+Z undoes.
+- **Hidden text** (GM): right-click in any notes or document page for the **Players** menu.
+  - **Hide selected text from players** hides just the selected words; **Hide paragraph from
+    players** hides the paragraph the cursor is in (or every paragraph the selection touches).
+  - Right-click hidden text to **Reveal to players**, **Hide from players again**, or **Make it plain
+    text**. Revealing doesn't remove the marking, so the GM can hide it again later.
+  - The GM sees hidden text hatched with a dashed line (a paragraph is labelled *Hidden from
+    players*), and revealed text with a quiet dotted line (*Revealed to players*). Players see
+    revealed text as ordinary text, and nothing at all where text is still hidden: not in the
+    journal, on the board's cards, or in search.
+  - A player who can write in the text can add to it around the hidden parts, but an edit that
+    would change or delete a hidden part is refused, with a warning.
+  - Shift+right-click still opens the browser's own menu (spelling, paste). Foundry's own secret
+    blocks are hidden paragraphs, so they're GM-only here too, even for a player who owns the page.
+  - Like hidden evidence, hidden text still reaches players' browsers in the page's data.
 - **GM actions** (in ⋯ and the right-click menu):
   - **Show to players** is Foundry's own Show Players: everyone or chosen players, optionally even
     while it's hidden from them. It opens in its journal for them (it stays hidden on boards, and
@@ -256,6 +271,12 @@ the card shows a grey placeholder (journals still show them), so upload those in
   `{default: NONE}` (replaced whole, so no per-user entries remain); revealed inherits OWNER from
   the journal. A card that shows a page stores its UUID in `card.page`. Placements aren't stored on
   pages: they're found by scanning boards for cards that point at the page.
+- **Hidden text** is stored in the HTML: a hidden paragraph is Foundry's secret block
+  (`<section class="secret" id="secret-…">`), hidden words are `<span class="mb-secret">`, and
+  either gets the class `revealed` when the GM reveals it. `visibleHTML` (hidden-text.mjs) strips
+  what's unrevealed before a non-GM sees, searches or draws text. In a player's editor the hidden
+  parts stay in the document (so saving keeps them) but aren't shown, and a transaction filter
+  (editor-hidden.mjs) refuses any change to them.
 - **A text document is an evidence page with `system.kind: "document"`** and its pages in
   `system.pages` (HTML, one string per sheet; at least one). A card showing it has `kind:
   "document"` and a mirrored copy in `docPages`, which the board reads as plain text only. The

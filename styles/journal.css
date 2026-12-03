@@ -1375,10 +1375,76 @@ button.mb-chip {
   white-space: pre-wrap;
 }
 
+/* Text a GM hides from players (scripts/hidden-text.mjs). Players never get it in what they read,
+   and in text they write in it's there but not shown; once revealed it reads as plain text. */
 .dimancer-board-journal .mb-prose section.secret {
-  padding: 0.5em 0.8em;
-  border-left: 3px solid var(--mb-accent);
-  background: color-mix(in srgb, var(--mb-accent), transparent 92%);
+  padding: 0;
+  border: none;
+  background: none;
+}
+
+.dimancer-board-journal .mb-prose secret-block {
+  display: contents;
+}
+
+/* Revealing is the GM's, from the editor's menu, not Foundry's own reveal button. */
+.dimancer-board-journal .mb-prose secret-block button.reveal {
+  display: none;
+}
+
+.dimancer-board-journal .mb-player-view :is(section.secret:not(.revealed), span.mb-secret:not(.revealed)) {
+  display: none;
+}
+
+/* The GM sees what's hidden: hatched and labelled while it's hidden, a quiet line once revealed. */
+.dimancer-board-journal .mb-gm-view section.secret {
+  position: relative;
+  padding: 1.55em 0.8em 0.45em;
+  border: 1px dashed color-mix(in srgb, var(--mb-accent), transparent 25%);
+  border-radius: 3px;
+  background: repeating-linear-gradient(-45deg,
+    color-mix(in srgb, var(--mb-accent), transparent 88%) 0 6px, transparent 6px 12px);
+}
+
+.dimancer-board-journal .mb-gm-view section.secret::before {
+  content: var(--mb-hidden-label);
+  position: absolute;
+  top: 0.45em;
+  left: 0.8em;
+  color: var(--mb-accent);
+  font-family: var(--font-sans, sans-serif);
+  font-size: 0.66em;
+  font-style: normal;
+  font-weight: bold;
+  line-height: 1;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  pointer-events: none;
+  user-select: none;
+}
+
+.dimancer-board-journal .mb-gm-view section.secret.revealed {
+  border-style: solid;
+  border-color: color-mix(in srgb, var(--mb-accent), transparent 65%);
+  background: none;
+}
+
+.dimancer-board-journal .mb-gm-view section.secret.revealed::before {
+  content: var(--mb-revealed-label);
+  opacity: 0.7;
+}
+
+.dimancer-board-journal .mb-gm-view span.mb-secret {
+  border-radius: 2px;
+  background: repeating-linear-gradient(-45deg,
+    color-mix(in srgb, var(--mb-accent), transparent 80%) 0 4px, color-mix(in srgb, var(--mb-accent), transparent 92%) 4px 8px);
+  text-decoration: underline dashed var(--mb-accent);
+  text-underline-offset: 0.2em;
+}
+
+.dimancer-board-journal .mb-gm-view span.mb-secret.revealed {
+  background: none;
+  text-decoration: underline dotted color-mix(in srgb, var(--mb-accent), transparent 35%);
 }
 
 .dimancer-board-journal .mb-prose a:not(.content-link) {

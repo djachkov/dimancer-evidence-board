@@ -7,6 +7,7 @@ import { noteColors } from "./styles.mjs";
 import { drawStrokes } from "./ink.mjs";
 import { isPdfDocument, pdfPreview } from "./pdf-preview.mjs";
 import { cardPainter } from "./render/cards.mjs";
+import { visibleHTML } from "./hidden-text.mjs";
 import { drawPin } from "./render/pins.mjs";
 
 const SELECT_COLOR = 0xff9829;
@@ -14,11 +15,10 @@ const MERGE_COLOR = 0x37b24d;
 
 /**
  * The text of some HTML as it reads on paper: paragraphs and headings apart, list items bulleted,
- * Foundry content links as their labels. GM-only secret blocks are left out for everyone else.
+ * Foundry content links as their labels. Text the GM hasn't revealed is left out for everyone else.
  */
 export function htmlToPlain(html) {
-  const doc = new DOMParser().parseFromString(`<body>${html ?? ""}</body>`, "text/html");
-  if ( !game.user.isGM ) doc.querySelectorAll("section.secret").forEach(e => e.remove());
+  const doc = new DOMParser().parseFromString(`<body>${visibleHTML(html)}</body>`, "text/html");
   const out = [];
   const walk = node => {
     for ( const n of node.childNodes ) {
