@@ -52,8 +52,9 @@ export function setPlaceholderColor(picker, color) {
   picker.setAttribute("placeholder", color);
   const text = picker.querySelector('input[type="text"]');
   if ( text ) text.placeholder = color;
+  // Not while its colour dialog is open: that would undo what the user is picking.
   const swatch = picker.querySelector('input[type="color"]');
-  if ( swatch && !picker.value ) swatch.value = color || "#000000";
+  if ( swatch && !picker.value && (document.activeElement !== swatch) ) swatch.value = color || "#000000";
 }
 
 /** Read the form into a choice. */
@@ -146,6 +147,13 @@ export async function promptNewBoard() {
     },
     render: (event, dialog) => {
       const root = dialog.element;
+      // A colour swatch only sets its picker when its dialog closes ("change"); take each colour as it's
+      // picked, so the preview follows and an empty picker (the border) isn't reset to its placeholder.
+      for ( const picker of root.querySelectorAll("color-picker") ) {
+        picker.querySelector('input[type="color"]')?.addEventListener("input", ev => {
+          picker.value = ev.target.value;
+        });
+      }
       root.querySelector(".mb-create")?.addEventListener("input", () => updatePreview(root));
       root.querySelector(".mb-create")?.addEventListener("change", () => updatePreview(root));
       // Picking a surface switches the styles to its theme and offers its frame's decorations.
