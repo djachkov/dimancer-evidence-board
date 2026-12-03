@@ -123,7 +123,7 @@ it turn the pages, and the page buttons add a page after the one shown or remove
 locking work as for pictures.
 
 **PDF documents** are documents whose pages are a PDF file: add one with the journal's PDF button,
-the Pin dialog, or by dropping a PDF file (or a Foundry PDF page) on a board. Boards and the journal
+the Pin dialog, or by dropping a PDF file on a board or a journal (or a Foundry PDF page on a board). Boards and the journal
 only show its first page, as a picture rendered once per file per session, so even a long PDF stays
 light. Several pages show as a stack, like a written document. In the journal the book button reads
 the whole PDF in its own window (Foundry's PDF viewer): **Read all N pages** under its preview, or
@@ -170,7 +170,8 @@ any scene, laid out as an open notebook. Double-clicking evidence on a board ope
   terminal for holo. A journal from before styles existed is classic.
 - **The bar over the book:** search (`/` jumps to it) over titles, notes, document text and category
   names; **Filter** (sort by journal order, name or newest; show all evidence, only what's on a
-  board, or only what isn't); **Add** (an image, a text document or a PDF); and **Open board**, which
+  board, or only what isn't); **Add** (an image, a text document or a PDF; or drop image and PDF
+  files from your computer onto the book, or onto a chapter to file them there); and **Open board**, which
   goes straight to the only board or offers a list (the one you're on is ticked). While reading,
   **⋯** holds the rest: place on this board, go to it on a board, open the picture in its own window,
   and for a GM **Show to players**, **Everyone to the board** and Hide/Reveal; set its category,

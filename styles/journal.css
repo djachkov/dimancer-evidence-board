@@ -483,6 +483,12 @@
   outline-offset: -1px;
 }
 
+/* Files from the desktop: the whole book takes them */
+.dimancer-board-journal .mb-spread.file-drop {
+  outline: 2px dashed var(--mb-accent);
+  outline-offset: 4px;
+}
+
 .dimancer-board-journal .dragging {
   opacity: 0.4;
 }

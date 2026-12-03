@@ -9,7 +9,7 @@ import { menuItems, showMenu } from "./menu.mjs";
 import { focusCard, focusCardForEveryone } from "./focus.mjs";
 import { PdfViewer, isPdfDocument, pdfPreview } from "./pdf-preview.mjs";
 import { openLinked } from "./sources.mjs";
-import { openAddEvidence } from "./add-evidence.mjs";
+import { fileFiles, openAddEvidence } from "./add-evidence.mjs";
 import ImageStage from "./image-stage.mjs";
 import { parchmentCss } from "./journal-paper.mjs";
 import { seesHidden, visibleHTML } from "./hidden-text.mjs";
@@ -591,8 +591,24 @@ export default class EvidenceJournalSheet extends HandlebarsApplicationMixin(Doc
       if ( this.#mode === "folders" ) return { el: node, kind: "folder", id: "" };
       return null;
     };
-    const clearHighlight = () => el.querySelectorAll(".drop-target").forEach(e => e.classList.remove("drop-target"));
+    const clearHighlight = () => {
+      el.querySelectorAll(".drop-target").forEach(e => e.classList.remove("drop-target"));
+      book.classList.remove("file-drop");
+    };
+    // Files from the operating system: anywhere in the book adds them, onto a chapter files them
+    // there. Not into a text editor, which takes its own drops.
+    const isFileDrag = ev => ev.dataTransfer.types.includes("Files") && !ev.dataTransfer.types.includes(DRAG_TYPE)
+      && !ev.target.closest?.("prose-mirror, [contenteditable=true]");
     book.addEventListener("dragover", ev => {
+      if ( isFileDrag(ev) ) {
+        ev.preventDefault();
+        ev.dataTransfer.dropEffect = "copy";
+        clearHighlight();
+        const target = targetOf(ev);
+        if ( target ) target.el.classList.add("drop-target");
+        else book.classList.add("file-drop");
+        return;
+      }
       if ( !ev.dataTransfer.types.includes(DRAG_TYPE) ) return;
       const target = targetOf(ev);
       if ( !target ) return;
@@ -606,6 +622,18 @@ export default class EvidenceJournalSheet extends HandlebarsApplicationMixin(Doc
     });
     book.addEventListener("drop", async ev => {
       clearHighlight();
+      if ( isFileDrag(ev) ) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        const files = [...ev.dataTransfer.files];
+        if ( !files.length ) return;   // an image dragged from the page itself
+        const target = targetOf(ev);
+        const filing = target?.kind === "category" ? { category: target.id || null }
+          : (target?.kind === "folder" ? { folder: target.id || null } : {});
+        const pages = await fileFiles(files, this.document, filing);
+        if ( pages.length === 1 ) this.#select(pages[0].id);
+        return;
+      }
       let payload;
       try {
         payload = JSON.parse(ev.dataTransfer.getData(DRAG_TYPE));

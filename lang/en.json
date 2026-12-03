@@ -258,7 +258,7 @@
       "NoBoard": "Open a board you can edit to place evidence on it.",
       "Add": "Add an image to the journal",
       "AddButton": "Add to journal",
-      "Empty": "No evidence yet. Take a card off a board to file it in your default journal, or add an image, a text document or a PDF here.",
+      "Empty": "No evidence yet. Take a card off a board to file it in your default journal, or add an image, a text document or a PDF here (or drop image and PDF files on the book).",
       "SelectHint": "Select evidence to see it here. Drag a row onto a board to pin it there.",
       "RowHint": "Click to see it, double-click to go to it on its board, drag onto a board to pin it",
       "SortOrder": "Journal order",

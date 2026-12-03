@@ -121,3 +121,34 @@ export async function pinFiles(files, point, { titles = true } = {}) {
     });
   }
 }
+
+/**
+ * Upload image and PDF files dropped from the operating system into a journal, one page each (a PDF
+ * becomes a document; a GM's start hidden, as from the Add dialog).
+ * @param {File[]} files
+ * @param {JournalEntry} entry
+ * @param {{category?: string|null, folder?: string|null}} [filing]  The chapter they were dropped on
+ * @returns {Promise<JournalEntryPage[]>}  The pages created
+ */
+export async function fileFiles(files, entry, { category = null, folder = null } = {}) {
+  const usable = files.filter(isEvidenceFile);
+  if ( !usable.length ) {
+    ui.notifications.warn(t("Notify.NotImage"));
+    return [];
+  }
+  if ( !canUpload() ) {
+    ui.notifications.warn(t("Notify.NoUpload"));
+    return [];
+  }
+  const pages = [];
+  for ( const file of usable ) {
+    const src = await uploadFile(file);
+    if ( !src ) continue;
+    const page = await createEvidencePage({
+      src, title: titleFromPath(file.name), category, folder,
+      ...(isPdfFile(file) ? { kind: "document" } : {})
+    }, { hidden: game.user.isGM, entry });
+    if ( page ) pages.push(page);
+  }
+  return pages;
+}
