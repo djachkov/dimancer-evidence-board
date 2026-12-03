@@ -34,7 +34,12 @@
   color: inherit;
   font: inherit;
   text-align: left;
+  justify-content: flex-start;
   cursor: pointer;
+}
+
+.dimancer-board-menu button > span {
+  text-align: left;
 }
 
 .dimancer-board-menu button:hover,
