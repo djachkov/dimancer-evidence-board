@@ -1,5 +1,5 @@
 import { t } from "./constants.mjs";
-import { MIN_CARD_SIZE, MAX_CARD_SIZE, clampToRect, isEvidence } from "./cards.mjs";
+import { MIN_CARD_SIZE, MAX_CARD_SIZE, clampToRect, isEvidence, resizeBox, sheetHeight } from "./cards.mjs";
 import { boardLinks, canEditBoard, canEditCard, canMoveCard } from "./permissions.mjs";
 import { MAIN_PIN, usedPins } from "./links.mjs";
 import { inkHit, localToView, viewScale } from "./stickers.mjs";
@@ -8,6 +8,7 @@ import { drawStrokes } from "./ink.mjs";
 import { isPdfDocument, pdfPreview } from "./pdf-preview.mjs";
 import { cardPainter } from "./render/cards.mjs";
 import { visibleHTML } from "./hidden-text.mjs";
+import { docParts } from "./doc-parts.mjs";
 import { drawPin } from "./render/pins.mjs";
 
 const SELECT_COLOR = 0xff9829;
@@ -131,6 +132,7 @@ export default class CardObject extends PIXI.Container {
   #inkDrawn = null;
   #noteKey = null;
   #docKey = null;
+  #docBanner = false;
 
   /** Set while the note's text is being edited on the board (the text is hidden under the editor). */
   editing = false;
@@ -155,6 +157,11 @@ export default class CardObject extends PIXI.Container {
     return this.selected && !this.layer.multiSelected && this.movable;
   }
 
+  /** A text written here (not a PDF): its paper can be any height. */
+  get isWritten() {
+    return (this.card.kind === "document") && !this.card.src;
+  }
+
   /** The centre of the card's image in canvas coordinates, for the geometry shown right now. */
   get centre() {
     const g = this.preview ?? this.card;
@@ -175,7 +182,7 @@ export default class CardObject extends PIXI.Container {
   /* -------------------------------------------- */
 
   async draw() {
-    await this.#loadTexture();
+    await (this.textureLoading = this.#loadTexture());
     this.refresh();
     this.mouseInteractionManager = this.#createInteractionManager().activate();
     this.on("pointermove", this.#onPointerMove, this);
@@ -187,15 +194,24 @@ export default class CardObject extends PIXI.Container {
     this.card = card;
     // A drop's result has arrived: stop showing the optimistic preview.
     if ( !this.dragging ) this.preview = this.pinPreview = null;
-    if ( card.src !== this.#textureSrc ) await this.#loadTexture();
+    if ( this.#textureSource() !== this.#textureSrc ) await (this.textureLoading = this.#loadTexture());
     this.refresh();
   }
 
   /** A PDF document's page count, once its first page has been read. */
   pdfPages = 0;
 
+  /** The picture the card shows: its own, or the first one on a written document's first page. */
+  #textureSource() {
+    if ( (this.card.kind !== "document") || this.card.src ) return this.card.src;
+    return docParts(this.card.docPages[0]).picture;
+  }
+
+  /** The picture being loaded, if any. */
+  textureLoading = null;
+
   async #loadTexture() {
-    const src = this.card.src;
+    const src = this.#textureSource();
     this.#textureSrc = src;
     let texture = null;
     let pages = 0;
@@ -206,7 +222,7 @@ export default class CardObject extends PIXI.Container {
         texture = preview?.texture ?? null;
         pages = preview?.pages ?? 0;
       }
-      else if ( src && (this.card.kind !== "document") ) texture = await foundry.canvas.loadTexture(src);
+      else if ( src ) texture = await foundry.canvas.loadTexture(src);
     } catch(err) {
       texture = null;
     }
@@ -242,7 +258,8 @@ export default class CardObject extends PIXI.Container {
       const { pad, strip, pinR, handleR } = CardObject.metrics(w, h);
       return { w, h, pad, strip, pinR, handleR, left: (-w / 2) - pad, top: (-h / 2) - pad, fw: w + (2 * pad), fh: h + (2 * pad) + strip };
     }
-    const m = Math.min(w, h);
+    // A written document can be cut short: its pin and handles keep the size of the full sheet's.
+    const m = this.isWritten ? w : Math.min(w, h);
     return {
       w, h, pad: 0, strip: 0, left: -w / 2, top: -h / 2, fw: w, fh: h,
       pinR: Math.min(Math.max(m * 0.05, 6), 18), handleR: Math.min(Math.max(m * 0.045, 7), 16)
@@ -262,7 +279,7 @@ export default class CardObject extends PIXI.Container {
     // A card being moved or resized is lifted above the other cards, but stays under the threads
     // (they hang from its pins). Dragging one of its pins or pulling a thread out of it leaves it put.
     // A group being moved keeps its stacking order among itself.
-    const lifted = ["move", "resize"].includes(this.dragging?.mode);
+    const lifted = ["move", "resize", "height"].includes(this.dragging?.mode);
     this.zIndex = lifted ? 1e12 + this.card.sort : this.card.sort;
     this.alpha = this.card.hidden ? 0.55 : 1;
 
@@ -273,6 +290,7 @@ export default class CardObject extends PIXI.Container {
     this.placeholder.clear();
     this.sprite.visible = false;
     this.sprite.tint = 0xffffff;
+    this.sprite.position.set(0, 0);
     this.overlay.visible = false;
     this.titleText.visible = false;
     this.noteText.visible = false;
@@ -299,7 +317,7 @@ export default class CardObject extends PIXI.Container {
       this.badgeText.style.fontSize = Math.max(10, Math.round(strip * 0.3));
       this.badgeText.position.set(left + fw - pad, (h / 2) + pad + strip - Math.max(8, strip * 0.22));
     } else {
-      const size = Math.max(10, Math.round(Math.min(w, h) * 0.06));
+      const size = Math.max(10, Math.round((this.isWritten ? w : Math.min(w, h)) * 0.06));
       this.badgeText.style.fontSize = size;
       this.badgeText.position.set(left + fw - 6, top + fh - size);
     }
@@ -309,7 +327,7 @@ export default class CardObject extends PIXI.Container {
     this.tab.clear();
     this.tabText.visible = !!category;
     if ( category ) {
-      const tabH = Math.round(Math.min(Math.max((strip || (Math.min(w, h) * 0.16)) * 0.5, 14), 40));
+      const tabH = Math.round(Math.min(Math.max((strip || ((this.isWritten ? w : Math.min(w, h)) * 0.16)) * 0.5, 14), 40));
       const tabFont = Math.round(tabH * 0.62);
       if ( this.tabText.style.fontSize !== tabFont ) this.tabText.style.fontSize = tabFont;
       this.tabText.text = category.name.toUpperCase();
@@ -359,6 +377,11 @@ export default class CardObject extends PIXI.Container {
     if ( showHandle ) {
       this.handle.lineStyle(lw, 0x000000, 0.8).beginFill(SELECT_COLOR)
         .drawCircle(left + fw, top + fh, handleR).endFill();
+      // A written document has a second handle on its bottom edge, for its height alone.
+      if ( this.isWritten ) {
+        this.handle.lineStyle(lw, 0x000000, 0.8).beginFill(SELECT_COLOR)
+          .drawRoundedRect(-handleR * 1.8, top + fh - (handleR * 0.55), handleR * 3.6, handleR * 1.1, handleR * 0.55).endFill();
+      }
     }
 
     // Hit area: the paper plus the handle that overhangs the corner. An unselected sketch is only
@@ -419,26 +442,38 @@ export default class CardObject extends PIXI.Container {
     const body = Math.max(3, Math.round(w * 0.042 * 10) / 10);
     const first = this.card.docPages[0] ?? "";
     const key = `${this.card.title}|${first}|${w}|${h}|${count}`;
-    if ( key === this.#docKey ) return { pad, body };
+    if ( key === this.#docKey ) return { pad, body, banner: this.#docBanner };
     this.#docKey = key;
     const wrap = Math.max(10, w - (2 * pad));
+    const parts = docParts(first);
+    const banner = this.#docBanner = !!parts.banner;
+    this.docPictureWidth = parts.pictureWidth;
     const ts = this.docTitle.style;
-    ts.fontSize = Math.round(body * 1.5 * 10) / 10;
-    ts.lineHeight = Math.round(body * 1.9 * 10) / 10;
     ts.wordWrapWidth = wrap;
-    this.docTitle.text = this.card.title || t("Document.Untitled");
+    ts.breakWords = !banner;
+    ts.align = banner ? "center" : "left";
+    this.docTitle.text = parts.banner || this.card.title || t("Document.Untitled");
+    // A poster's banner is as big as it can be across the sheet, on at most two or three lines.
+    let size = body * (banner ? 5 : 1.5);
+    for ( let i = 0; i < 20; i++ ) {
+      ts.fontSize = Math.round(size * 10) / 10;
+      ts.lineHeight = Math.round(size * (banner ? 1.05 : 1.27) * 10) / 10;
+      if ( !banner || (size <= body * 1.5) || ((this.docTitle.width <= wrap) && (this.docTitle.height <= sheetHeight(w) * 0.2)) ) break;
+      size *= 0.9;
+    }
     const bs = this.docBody.style;
     bs.fontSize = body;
     bs.lineHeight = Math.round(body * 1.4 * 10) / 10;
     bs.wordWrapWidth = wrap;
+    bs.align = banner ? "center" : "left";
     // Only as much text as could fit (the rest is masked off anyway), so a long page stays cheap.
     const lines = Math.ceil(h / bs.lineHeight);
     const perLine = Math.ceil(wrap / (body * 0.45));
-    const text = htmlToPlain(first);
+    const text = htmlToPlain(parts.html);
     this.docBody.text = text.length > lines * perLine ? text.slice(0, lines * perLine) : text;
     this.docFoot.style.fontSize = Math.max(3, Math.round(body * 0.85 * 10) / 10);
     this.docFoot.text = t("Document.Pages", { count });
-    return { pad, body };
+    return { pad, body, banner };
   }
 
   /** Fit the note's text to its paper, shrinking it until it fits (cached). */
@@ -482,7 +517,8 @@ export default class CardObject extends PIXI.Container {
     this.#inkDrawn = strokes;
     const v = this.card.view;
     const sx = w / v.w;
-    const sy = h / v.h;
+    // Cutting a written document shorter doesn't squash the ink on it.
+    const sy = this.isWritten ? sx : (h / v.h);
     this.ink.visible = true;
     this.ink.scale.set(sx, sy);
     this.ink.position.set((-w / 2) - (v.x * sx), (-h / 2) - (v.y * sy));
@@ -641,6 +677,13 @@ export default class CardObject extends PIXI.Container {
     return Math.hypot(local.x - (L.left + L.fw), local.y - (L.top + L.fh)) <= L.handleR * 1.6;
   }
 
+  /** Is a local-space point on the handle that changes only a written document's height? */
+  #onHeightHandle(local) {
+    if ( !this.showsHandle || !this.isWritten || this.#onHandle(local) ) return false;
+    const L = this.layout();
+    return (Math.abs(local.x) <= L.handleR * 2.4) && (Math.abs(local.y - (L.top + L.fh)) <= L.handleR * 1.3);
+  }
+
   /* -------------------------------------------- */
   /*  Interaction                                 */
   /* -------------------------------------------- */
@@ -719,7 +762,10 @@ export default class CardObject extends PIXI.Container {
     }
     this.layer.select(this.editable ? this.id : null);
     // Set the cursor for a possible resize, which starts from this press
-    if ( this.movable && this.#onHandle(event.getLocalPosition(this)) ) this.cursor = "nwse-resize";
+    if ( !this.movable ) return;
+    const local = event.getLocalPosition(this);
+    if ( this.#onHandle(local) ) this.cursor = "nwse-resize";
+    else if ( this.#onHeightHandle(local) ) this.cursor = "ns-resize";
   }
 
   #onClickLeft2(event) {
@@ -747,8 +793,9 @@ export default class CardObject extends PIXI.Container {
     }
     const origin = event.interactionData.origin;
     const local = this.toLocal(origin, canvas.stage);
-    // A press on a pin moves the pin (the resize handle wins where they overlap).
-    const pin = !this.#onHandle(local) && this.#pinAtLocal(local);
+    // A press on a pin moves the pin (the resize handles win where they overlap).
+    const handle = this.#onHandle(local) ? "resize" : (this.#onHeightHandle(local) ? "height" : null);
+    const pin = !handle && this.#pinAtLocal(local);
     if ( pin ) {
       const start = { ...this.#pinFraction(pin, this.layout()) };
       this.dragging = { mode: "pin", pin, start, merge: null };
@@ -760,7 +807,7 @@ export default class CardObject extends PIXI.Container {
     }
     const g = this.card;
     this.dragging = {
-      mode: this.#onHandle(local) ? "resize" : "move",
+      mode: handle ?? "move",
       start: { x: g.x, y: g.y, width: g.width, height: g.height },
       origin: { x: origin.x, y: origin.y }
     };
@@ -828,15 +875,16 @@ export default class CardObject extends PIXI.Container {
     if ( mode === "move" ) {
       this.preview = { ...start, x: Math.round(start.x + dest.x - origin.x), y: Math.round(start.y + dest.y - origin.y) };
     } else {
-      this.preview = this.#resizePreview(start, dest);
+      this.preview = this.#resizePreview(start, dest, mode === "height");
     }
   }
 
   /**
    * Resize keeping the aspect ratio and the image's top-left corner fixed (in the card's own,
-   * rotated frame), so the card grows towards the handle being dragged.
+   * rotated frame), so the card grows towards the handle being dragged. With `heightOnly` the width
+   * stays too: a written document's paper gets shorter or longer, its text keeps its size.
    */
-  #resizePreview(start, dest) {
+  #resizePreview(start, dest, heightOnly = false) {
     const theta = Math.toRadians(this.card.rotation);
     const cos = Math.cos(theta);
     const sin = Math.sin(theta);
@@ -847,20 +895,57 @@ export default class CardObject extends PIXI.Container {
     const dy = dest.y - cy;
     const lx = ((dx * cos) + (dy * sin)) + (start.width / 2);
     const ly = ((-dx * sin) + (dy * cos)) + (start.height / 2);
+    if ( heightOnly ) {
+      const height = Math.min(Math.max(ly, this.#leastHeight()), MAX_CARD_SIZE);
+      return resizeBox(start, { height }, this.card.rotation);
+    }
     const aspect = start.height / start.width;
     const k = Math.max(lx / start.width, ly / start.height);
     let width = start.width * k;
     width = Math.min(Math.max(width, MIN_CARD_SIZE, MIN_CARD_SIZE / aspect), MAX_CARD_SIZE, MAX_CARD_SIZE / aspect);
-    const height = width * aspect;
-    // Move the centre so the top-left corner stays where it was
-    const ox = (width - start.width) / 2;
-    const oy = (height - start.height) / 2;
-    const ncx = cx + (ox * cos) - (oy * sin);
-    const ncy = cy + (ox * sin) + (oy * cos);
-    return {
-      x: Math.round(ncx - (width / 2)), y: Math.round(ncy - (height / 2)),
-      width: Math.round(width), height: Math.round(height)
-    };
+    return resizeBox(start, { width, height: width * aspect }, this.card.rotation);
+  }
+
+  /** The least a written document can be cut to: its title still shows. */
+  #leastHeight() {
+    const { pad, body } = this.fitDocText(this.card.width, this.card.height, Math.max(1, this.card.docPages.length));
+    return Math.max(MIN_CARD_SIZE, (2 * pad) + this.docTitle.height + (body * 2));
+  }
+
+  /**
+   * The height at which a written document's paper ends just under its first page's text, at most a
+   * full sheet (a longer page keeps its "read on" mark). Null for anything else.
+   */
+  async textHeight() {
+    if ( !this.isWritten ) return null;
+    await this.textureLoading;
+    if ( this.destroyed ) return null;
+    const { width: w } = this.card;
+    const full = sheetHeight(w);
+    const count = Math.max(1, this.card.docPages.length);
+    const { pad, body, banner } = this.fitDocText(w, full * 1.5, count);
+    let height = pad + this.docTitle.height + (body * 0.6) + pad;
+    if ( this.hasTexture ) height += this.docPictureSize(w - (2 * pad), full, banner).height + (body * 0.8);
+    if ( this.docBody.text.trim() ) height += this.docBody.height;
+    // Room for the "read on" mark and the page count of a document with more pages.
+    if ( count > 1 ) height += body * 3.5;
+    this.refresh();
+    return Math.round(Math.min(Math.max(height + 1, MIN_CARD_SIZE), full, MAX_CARD_SIZE));
+  }
+
+  /** The share of the page's width (0–1) the document's picture was resized to, or null. */
+  docPictureWidth = null;
+
+  /**
+   * How big a document's picture is drawn: across the sheet, within its share of a full sheet's
+   * height; or as wide as it was made in the text.
+   */
+  docPictureSize(width, full, banner, most = Infinity) {
+    const tex = this.sprite.texture;
+    const own = this.docPictureWidth;
+    const share = own ? 0.75 : (banner ? 0.42 : 0.34);
+    const k = Math.min((width * (own ?? 1)) / tex.width, (full * share) / tex.height, most / tex.height);
+    return { width: tex.width * k, height: tex.height * k };
   }
 
   /** Throttled live preview for the other clients. */

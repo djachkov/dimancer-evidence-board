@@ -646,3 +646,9 @@ textarea.dimancer-board-note-editor:focus {
   font-size: 0.8em;
   color: #e8b64c;
 }
+
+/* Moving the view with the middle mouse button (middle-pan.mjs) */
+body.dimancer-board-panning,
+body.dimancer-board-panning #board {
+  cursor: grabbing !important;
+}

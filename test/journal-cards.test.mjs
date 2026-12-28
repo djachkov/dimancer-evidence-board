@@ -83,14 +83,12 @@ test("cardView: a document with a src is a PDF", () => {
   assert.equal(v.stacked, false);
 });
 
-test("cardView: parchment gets a torn edge; category colours the accent and the seal", () => {
+test("cardView: parchment gets a torn edge; the category colours the accent", () => {
   const cat = { name: "Person", color: "#3366ff", icon: "fa-user" };
   const v = cardView(item(), { style: "parchment", category: cat });
   assert.equal(v.clip, tornClipPath("abc"));
   assert.equal(v.accent, "#3366ff");
-  assert.equal(v.seal, "#3366ff");
   const plain = cardView(item(), { style: "parchment" });
-  assert.equal(plain.seal, cssColor(CARD_LOOKS.parchment.seal));
   assert.equal(cardView(item(), { style: "holo" }).accent, "#00e5ff");
   assert.equal(cardView(item(), { style: "bogus" }).style, "classic");
 });

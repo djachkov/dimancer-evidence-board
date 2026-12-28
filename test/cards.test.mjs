@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   normalizeCard, fitSize, newCard, cardList, topSort, bottomSort, isTop, orderedCards, neighbours,
-  clampToRect, cardUpdate, cardCreate, cardDelete, MIN_CARD_SIZE, A4, isEvidence, normalizePins,
+  clampToRect, cardUpdate, cardCreate, cardDelete, MIN_CARD_SIZE, A4, resizeBox, sheetHeight, isEvidence, normalizePins,
   clampGroupDelta, stackSorts, centreInRect
 } from "../scripts/cards.mjs";
 
@@ -149,4 +149,18 @@ test("centreInRect checks the card's centre", () => {
   assert.equal(centreInRect({ x: 60, y: 60 }, rect), true);
   assert.equal(centreInRect({ x: 5, y: 60 }, rect), false);
   assert.equal(centreInRect({ x: 110, y: 110 }, rect), true, "the edge counts");
+});
+
+test("resizeBox keeps the top-left corner in place, turned or not", () => {
+  const box = { x: 100, y: 100, width: 200, height: 300 };
+  assert.deepEqual(resizeBox(box, { height: 120 }), { x: 100, y: 100, width: 200, height: 120 });
+  const corner = (b, deg) => {
+    const a = deg * Math.PI / 180, dx = -b.width / 2, dy = -b.height / 2;
+    return [b.x - dx + (dx * Math.cos(a)) - (dy * Math.sin(a)), b.y - dy + (dx * Math.sin(a)) + (dy * Math.cos(a))];
+  };
+  for ( const deg of [2, -2, 30, 90] ) {
+    const [a, b] = [corner(box, deg), corner(resizeBox(box, { height: 120 }, deg), deg)];
+    assert.ok(Math.hypot(a[0] - b[0], a[1] - b[1]) < 1, `${deg} degrees`);
+  }
+  assert.equal(Math.round(sheetHeight(210)), 297);
 });

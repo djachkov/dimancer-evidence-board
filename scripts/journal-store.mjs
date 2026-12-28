@@ -316,7 +316,7 @@ export async function linkCardToJournal(scene, cardId, entry = defaultJournal())
   // Notes written on a card from before notes were documents: kept, as a note on the new page (or,
   // for a text document, its last page).
   if ( hasContent(card.notes) ) {
-    if ( isPicture(pageItem(page)) ) await addNote(page, { docPages: [card.notes], title: t("Notes.Default") });
+    if ( isPicture(pageItem(page)) ) await addNote(page, { docPages: [card.notes], title: t("Notes.Default"), hidden: isPageHidden(page.ownership) });
     else await page.update({ "system.pages": [...page.system.pages, card.notes] });
   }
   return page;
@@ -409,41 +409,50 @@ export function unlinkMissingPages() {
 /*  Notes                                       */
 /* -------------------------------------------- */
 
-/** The picture (image or PDF page) a note is attached to, or null for a separate document. */
-export function pictureOf(page) {
+/** The piece (a picture, PDF or text document) a note is attached to, or null for a separate document. */
+export function hostOf(page) {
   const id = page?.system?.attachedTo;
   if ( !id || (page.system.kind !== "document") || page.src ) return null;
-  const picture = page.parent?.pages.get(id);
-  return (isEvidencePage(picture) && isPicture(pageItem(picture))) ? picture : null;
+  const host = page.parent?.pages.get(id);
+  if ( !isEvidencePage(host) || (host === page) ) return null;
+  // A note carries no notes of its own.
+  const isNote = !isPicture(pageItem(host)) && !!host.system.attachedTo && page.parent.pages.has(host.system.attachedTo);
+  return isNote ? null : host;
 }
 
-/** A picture's notes, in journal order. */
-export function notesOf(picture) {
-  if ( !isEvidencePage(picture) || !isPicture(pageItem(picture)) ) return [];
-  return evidencePages(picture.parent).filter(p => pictureOf(p) === picture)
+/** A piece's notes, in journal order. */
+export function notesOf(host) {
+  if ( !isEvidencePage(host) || hostOf(host) ) return [];
+  return evidencePages(host.parent).filter(p => hostOf(p) === host)
     .sort((a, b) => (a.sort - b.sort) || a.name.localeCompare(b.name));
 }
 
-/** Write a new note on a picture: a text document attached to it, hidden while the picture is. */
-export async function addNote(picture, { title = t("Notes.New"), docPages } = {}) {
-  if ( !isEvidencePage(picture) || !isPicture(pageItem(picture)) ) return null;
-  return createEvidencePage({ kind: "document", title, docPages, attachedTo: picture.id },
-    { hidden: isPageHidden(picture.ownership), entry: picture.parent });
+/**
+ * Write a new note on a piece: a text document attached to it, for everyone who can see the piece.
+ * @param {JournalEntryPage} host
+ * @param {object} [options]
+ * @param {boolean} [options.hidden]  Only for GMs (a player's note never is)
+ */
+export async function addNote(host, { title, docPages, hidden = false } = {}) {
+  if ( !isEvidencePage(host) || hostOf(host) ) return null;
+  hidden = hidden && game.user.isGM;
+  title ??= t(hidden ? "Notes.NewHidden" : "Notes.New");
+  return createEvidencePage({ kind: "document", title, docPages, attachedTo: host.id }, { hidden, entry: host.parent });
 }
 
 /** Make a note a separate document, filed where its picture is. */
 export async function detachNote(note) {
-  const picture = pictureOf(note);
+  const picture = hostOf(note);
   if ( !picture || !canEditPage(note) ) return;
   await note.update({
     "system.attachedTo": null, "system.folder": picture.system.folder ?? null, "system.category": picture.system.category ?? null
   });
 }
 
-/** Attach a separate text document to a picture in its journal, as one of its notes. */
+/** Attach a separate text document to a piece in its journal, as one of its notes. */
 export async function attachNote(page, picture) {
   if ( !canEditPage(page) || (page.system.kind !== "document") || page.src ) return;
-  if ( !isEvidencePage(picture) || (picture.parent !== page.parent) || !isPicture(pageItem(picture)) ) return;
+  if ( !isEvidencePage(picture) || (picture.parent !== page.parent) || (picture === page) || hostOf(picture) ) return;
   if ( notesOf(page).length ) return;
   await page.update({ "system.attachedTo": picture.id, "system.folder": null, "system.category": null });
 }
@@ -461,7 +470,7 @@ function cardsShowing(scene, uuid) {
  */
 export async function placeNote(note, { point } = {}) {
   const scene = canvas.scene;
-  const picture = pictureOf(note);
+  const picture = hostOf(note);
   const pictureCard = picture && cardsShowing(scene, picture.uuid)[0];
   if ( !pictureCard ) return placeOnBoard(note, point);
   const placed = notesOf(picture).filter(n => (n !== note) && cardsShowing(scene, n.uuid).length).length;

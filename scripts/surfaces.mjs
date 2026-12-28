@@ -40,7 +40,7 @@ export function boardStyle(scene) {
 /*  Textures                                    */
 /* -------------------------------------------- */
 
-/** @type {Map<string, Promise<PIXI.Texture|null>>} Per id:seed, for the session. */
+/** @type {Map<string, Promise<PIXI.Texture|null>>} Generated tiles, per id:seed, for the session. */
 const textures = new Map();
 /** @type {Map<string, string>} Thumbnail data URLs for procedural presets. */
 const thumbs = new Map();
@@ -52,10 +52,17 @@ const thumbs = new Map();
 export function surfaceTexture(id, seed) {
   const preset = getSurface(id);
   if ( !preset || (preset.kind === "color") ) return Promise.resolve(null);
-  const key = preset.kind === "procedural" ? `${id}:${seed}` : id;
+  // Core keeps the images, and destroys those it hasn't been asked for in a while (or when memory
+  // runs short): ask it every time rather than holding on to one.
+  if ( preset.kind === "image" ) {
+    return foundry.canvas.loadTexture(preset.src).then(makeRepeating).catch(err => {
+      console.error(`${MODULE_ID} | surface ${id}`, err);
+      return null;
+    });
+  }
+  const key = `${id}:${seed}`;
   if ( !textures.has(key) ) {
     textures.set(key, (async () => {
-      if ( preset.kind === "image" ) return makeRepeating(await foundry.canvas.loadTexture(preset.src));
       const el = rgbaCanvas(preset.generate(preset.size, seed), preset.size);
       return makeRepeating(PIXI.Texture.from(el));
     })().catch(err => {

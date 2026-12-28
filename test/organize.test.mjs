@@ -2,7 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   DEFAULT_CATEGORIES, categoryList, normalizeCategory, folderList, folderAndDescendants, canNest, folderDepth,
-  sortCards, listRows, iconLabel, categoriesUpdate, clearCategories, folderDelete, folderCreate, folderUpdate, nextFolderSort
+  sortCards, listRows, iconLabel, categoriesUpdate, clearCategories, folderDelete, folderCreate, folderUpdate, nextFolderSort,
+  visibleFolders
 } from "../scripts/organize.mjs";
 
 const card = (id, x, y, extra = {}) => ({ id, src: "x.png", x, y, width: 100, height: 100, ...extra });
@@ -90,6 +91,12 @@ test("folder payloads; deleting a folder moves its contents up", () => {
     "flags.dimancer_board.folders.low.parent": "top",
     "flags.dimancer_board.cards.c.folder": "top"
   });
+});
+
+test("visibleFolders hides folders whose evidence is all hidden from the user", () => {
+  const map = { open: { name: "Open" }, secret: { name: "Secret" }, sub: { name: "Sub", parent: "secret" }, top: { name: "Top" }, in: { name: "In", parent: "top" }, fresh: { name: "Fresh" } };
+  const all = [{ folder: "open" }, { folder: "open" }, { folder: "sub" }, { folder: "in" }];
+  assert.deepEqual(Object.keys(visibleFolders(map, all, [{ folder: "open" }, { folder: "in" }])).sort(), ["fresh", "in", "open", "top"]);
 });
 
 test("iconLabel", () => {

@@ -11,6 +11,11 @@ beside them.
 scene → **Turn into Evidence Board**. A new board is a gridless scene that shows in the navigation
 bar. Players can edit it (its Accessibility is *Owner*).
 
+**Prepare a board in secret** (GM): right-click the scene → **Hide Board from Players** takes it out
+of their sidebar and navigation bar; **Show Board to Players** brings it back, and shares the evidence
+journals its visible cards belong to so they can be opened. What is hidden in those journals stays
+hidden, and so do the names of folders that hold nothing else.
+
 **Thumbnails.** A board's surface is drawn by the module, not as a scene background, so core can't
 make a sidebar thumbnail of it. A board made from scratch, or from a scene without a background
 image, gets a default cork-board thumbnail. A scene with a background keeps its own thumbnail when
@@ -37,7 +42,7 @@ configuration). Picking a surface switches all three to its theme, and you can m
 
 | | Classic | Medieval (planks) | Cyberpunk (cyber grid) |
 |---|---|---|---|
-| Cards | Polaroids, A4 sheets with a paper clip, sticky notes | Torn parchment, a wax seal on a stack of pages, tinted scraps for notes, ribbons for categories | Dark holo panels lit in the category colour, scanlines over pictures, documents as terminal windows |
+| Cards | Polaroids, A4 sheets with a paper clip, sticky notes | Torn parchment, tinted scraps for notes, ribbons for categories | Dark holo panels lit in the category colour, scanlines over pictures, documents as terminal windows |
 | Pins | Red push-pins | Forged nails | Glowing nodes |
 | Threads | Yarn | Twisted twine, looped round the nail | Neon data lines routed like circuit traces |
 
@@ -62,11 +67,13 @@ pins, flickers the lanterns and sweeps a scanline down a cyber board.
 
 | To… | Do this |
 |---|---|
+| Move around the board | Drag with the **middle mouse button**, anywhere, cards included. Dragging the empty board with the right button works too |
 | Move a card | Drag it. Everyone sees it move live. |
 | Resize it | Select it, then drag the orange corner handle |
+| Make a text document shorter or taller | Select it, then drag the handle in the middle of its bottom edge: the text keeps its size. Right-click → **Fit height to text** ends the paper right under the text (at most a full A4 sheet); with several cards selected it fits all their documents. |
 | Open it in its journal | Double-click (evidence that isn't in a journal yet is filed in your default journal first) |
 | Rename, change order, delete; hide or lock (GM) | Right-click |
-| Take the selected card off the board | Delete key, or right-click → **Remove from the Board** |
+| Take the selected card off the board | Delete key, or right-click → **Remove from the Board**. It stays in its journal; a GM is asked, and can choose **Delete completely** instead: its journal page, its notes and its cards on every board go |
 | Select several cards | Shift-click (or Ctrl-click) each one, or drag a box on the empty board: it picks the cards whose centre is inside. Shift + box adds to the selection. Ctrl+A selects every card you can edit; Esc or a click on the empty board lets go |
 | Move several at once | Drag any of the selected cards: the rest follow, keep their places relative to each other and come to the front. Locked cards stay put |
 | Act on several at once | Right-click one of the selected cards: category, front/back, hide or lock (GM), and **Remove from the Board** for all of them. Delete removes them too |
@@ -123,6 +130,14 @@ and a page count. Write it in its journal, right on the sheet, one page at a tim
 it turn the pages, and the page buttons add a page after the one shown or remove it. Threads, categories, ink, hiding and
 locking work as for pictures.
 
+**Posters.** A document whose first page opens with a **Heading 1** is a poster: on a board (and in
+the contents of a journal) the heading runs across the sheet as a banner, with the text centred under
+it. The first picture on a document's first page, poster or not, is drawn on its card too. Good for
+WANTED and MISSING notices, or a newspaper's front page.
+
+**More to read.** A document card on a board ends with a small double arrow when there is more
+text, or more pages, than it shows. Opened in the journal, a long page scrolls under its title.
+
 **PDF documents** are documents whose pages are a PDF file: add one with the journal's PDF button,
 the Pin dialog, or by dropping a PDF file on a board or a journal (or a Foundry PDF page on a board). Boards and the journal
 only show its first page, as a picture rendered once per file per session, so even a long PDF stays
@@ -162,24 +177,25 @@ any scene, laid out as an open notebook. Double-clicking evidence on a board ope
   nested filing; **Categories**; or **All**), each chapter with its count; on the right a contact
   sheet of the evidence, chapter by chapter. Click a chapter to scroll to it. Click a card to
   **read** it: the left page shows it large (a zoomable picture in its frame, a document's sheet, a
-  PDF's first page), the right page its title and category (and for a picture, its notes), with the
+  PDF's first page), the right page its title and category and its notes, with the
   boards it's on and who added it at the foot. **‹ Contents** (or Esc) goes back; ‹ › (or ← →) turn to the previous or next
   piece, in the contents' order and search. A narrow window shows one page at a time.
 - **Cards look as they do on a board**, in the journal's style (classic polaroids and paper,
-  quest-board parchment, cyberpunk holo panels): the same paper, fonts, torn edges, paper clips, wax
-  seals and category tabs. The book itself takes the style's mood: warmer paper for parchment, a dark
+  quest-board parchment, cyberpunk holo panels): the same paper, fonts, torn edges, paper clips
+  and category tabs. The book itself takes the style's mood: warmer paper for parchment, a dark
   terminal for holo. A journal from before styles existed is classic.
-- **Notes on a picture.** An image or a PDF can have notes: each one is a short text document
-  attached to it, listed and written on the picture's right page (**Add note**). They don't appear
-  as cards of their own in the contents; the picture's card shows how many it has, and searching
-  finds the picture by its notes' text. Each note has its own buttons: **Place on <board>** puts it
-  beside the picture's card, tied to it by a thread (or in the middle of the view when the picture
-  isn't on that board); drag its handle onto a board to place it where you drop it (still tied);
-  ⤢ opens it as a full document (more pages, ‹ › turn through the picture's notes); ⋯ hides it
-  (GM), makes it a **separate document** (filed where the picture is), or deletes it. A separate
-  text document can be attached to an image from its ⋯ menu. On a board, an image card's menu has
-  **Place its notes** for the ones not there yet. Deleting or moving a picture takes its notes along.
-  A text document has no notes: it is the text.
+- **Notes.** A picture, a PDF or a text document can have notes: each one is a short text document
+  attached to it, listed and written on the right page. **Add a note** writes one that everyone who
+  can see the piece can read, with its author's name; players who can edit the journal have it too.
+  GMs also have **Add a hidden note**: marked *GM only*, players never see it. Notes don't appear as
+  cards of their own in the contents; the piece's card shows how many it has, and searching finds it
+  by its notes' text. Each note has its own buttons: **Place on <board>** puts it beside the piece's
+  card, tied to it by a thread (or in the middle of the view when the piece isn't on that board);
+  drag its handle onto a board to place it where you drop it (still tied); ⤢ opens it as a full
+  document (more pages, ‹ › turn through the piece's notes); ⋯ hides or reveals it (GM), makes it a
+  **separate document** (filed where the piece is), or deletes it. A separate text document can become
+  a note on a picture, or on a document in its folder, from its ⋯ menu. On a board, a card's menu has
+  **Place its notes** for the ones not there yet. Deleting or moving a piece takes its notes along.
 - **The bar over the book:** search (`/` jumps to it) over titles, notes, document text and category
   names; **Filter** (sort by journal order, name or newest; show all evidence, only what's on a
   board, or only what isn't); **Add** (an image, a text document or a PDF; or drop image and PDF
@@ -193,7 +209,8 @@ any scene, laid out as an open notebook. Double-clicking evidence on a board ope
 - **Back and forth.** Drag a card from the journal onto a board, or use **Place on …** at the foot of
   its page, to pin it there (the same evidence, not a copy). **Remove from the Board** (or the Delete
   key) only takes evidence off the board: it stays in its journal, and evidence that wasn't in one
-  yet is filed in your default journal. Evidence is deleted for good only from a journal. Stickers aren't evidence, so
+  yet is filed in your default journal. Evidence is deleted for good from a journal, or by a GM with
+  **Delete completely** when taking it off a board. Stickers aren't evidence, so
   removing one deletes it.
 - **Find it on its boards.** The foot of its page lists the boards it's pinned on. Click one (or
   double-click its card in the contents) to go there: the board opens and the card is selected and
@@ -224,6 +241,9 @@ any scene, laid out as an open notebook. Double-clicking evidence on a board ope
     for a quote, and `---` for a divider.
   It's Foundry's own editor underneath, so dragging an Actor, Item or page in still makes a link,
   `@UUID[…]` links work, pasted images upload, and Ctrl+Z undoes.
+- **Pictures in the text**: point at one and drag a bottom corner to resize it; double-click the corner
+  for its own size. The width is a share of the page, so it looks the same in any window, and a board
+  card shows the page's first picture at that size too.
 - **Hidden text** (GM): right-click in any notes or document page for the **Players** menu.
   - **Hide selected text from players** hides just the selected words; **Hide paragraph from
     players** hides the paragraph the cursor is in (or every paragraph the selection touches).
@@ -281,7 +301,7 @@ the card shows a grey placeholder (journals still show them), so upload those in
   creates it and replies with `journalCreated`. Each piece of
   evidence is a page of the module's `dimancer_board.evidence` type (image in `src`, title as the
   name, `system.category/folder/link/author/created`). A note is a text-document page with
-  `system.attachedTo` set to its picture's page id (same journal); one whose picture is gone reads
+  `system.attachedTo` set to the page id of its piece (same journal); one whose piece is gone reads
   as a separate document. Journals flagged `version: 2` held notes in `system.notes`: the active GM's
   `migrateNotes` (at ready) turns a picture's into an attached note and appends a document's as its
   last page, then flags the journal `version: 3`. Hidden is page ownership
@@ -307,7 +327,7 @@ the card shows a grey placeholder (journals still show them), so upload those in
   `scripts/pdfjs/web/viewer.html`, kept across re-renders so the reader keeps their place.
 - **The journal's cards are HTML**, not pictures of the canvas: `journal-cards.mjs` turns a page into
   a card description (kind, tilt from its id, the torn parchment outline from the board's own
-  `tornEdge`, accent and seal colours) and `templates/journal-card.hbs` draws it with
+  `tornEdge`, accent colours) and `templates/journal-card.hbs` draws it with
   `styles/journal.css`. The fonts and colours of each card style live in `render/card-look.mjs`,
   which both the canvas painters and the journal read, so the two can't drift apart. The parchment
   texture is the board's, turned into a CSS image once per session.

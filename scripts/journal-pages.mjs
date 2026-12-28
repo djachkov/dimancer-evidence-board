@@ -133,7 +133,7 @@ export function pagePatchFromCard(item, card) {
  * @param {string} data.title     Required by Foundry: callers pass a fallback for untitled evidence
  * @param {boolean} [data.hidden]
  * @param {"image"|"document"} [data.kind]
- * @param {string|null} [data.attachedTo]  The image (or PDF) page a note belongs to
+ * @param {string|null} [data.attachedTo]  The page a note belongs to
  * @param {string[]} [data.docPages]  A text document's pages (HTML each); a new one gets one blank page
  *   A document with a `src` is a PDF: its pages are the file's, so it has no written pages.
  */
@@ -154,32 +154,43 @@ export function evidencePageData({ title, src = "", link = null, author = null, 
 }
 
 /* -------------------------------------------- */
-/*  Notes: text documents attached to a picture */
+/*  Notes: text documents attached to a piece   */
 /* -------------------------------------------- */
 
-/** A picture: an image or a PDF (what notes can be attached to). */
+/** A picture: an image or a PDF (not a text written here). */
 export const isPicture = item => (item?.kind !== "document") || !!item?.src;
 
 /**
- * Is this item a note shown inside its picture (rather than on its own)? Only while the picture it
- * names is still there: a note whose picture is gone reads as a separate document.
- * @param {object} item     A page item
- * @param {Map<string, object>|Set<string>} pictures  The ids of the journal's pictures
+ * The pieces that can carry notes: everything but a note itself (a text document attached to a
+ * piece that's still there).
+ * @param {object[]} items  Page items of one journal
+ * @returns {Set<string>}   Their ids
  */
-export function isAttachedNote(item, pictures) {
-  return (item?.kind === "document") && !item.src && !!item.attachedTo && pictures.has(item.attachedTo);
+export function noteHosts(items) {
+  const ids = new Set(items.map(i => i.id));
+  return new Set(items.filter(i => isPicture(i) || !i.attachedTo || !ids.has(i.attachedTo)).map(i => i.id));
 }
 
 /**
- * Each picture's notes, in journal order.
- * @param {object[]} items  Page items of one journal
- * @returns {Map<string, object[]>}  picture id → its notes
+ * Is this item a note shown beside its piece (rather than on its own)? Only while the piece it
+ * names is still there: a note whose piece is gone reads as a separate document.
+ * @param {object} item     A page item
+ * @param {Map<string, object>|Set<string>} hosts  The ids of the pieces that can carry notes
  */
-export function notesByPicture(items) {
-  const pictures = new Set(items.filter(isPicture).map(i => i.id));
+export function isAttachedNote(item, hosts) {
+  return (item?.kind === "document") && !item.src && !!item.attachedTo && hosts.has(item.attachedTo);
+}
+
+/**
+ * Each piece's notes, in journal order.
+ * @param {object[]} items  Page items of one journal
+ * @returns {Map<string, object[]>}  piece id → its notes
+ */
+export function notesByPiece(items) {
+  const hosts = noteHosts(items);
   const out = new Map();
   for ( const item of journalOrder(items) ) {
-    if ( !isAttachedNote(item, pictures) ) continue;
+    if ( !isAttachedNote(item, hosts) ) continue;
     if ( !out.has(item.attachedTo) ) out.set(item.attachedTo, []);
     out.get(item.attachedTo).push(item);
   }

@@ -1,6 +1,6 @@
 import { FLAG_BOARD, t } from "./constants.mjs";
 import {
-  A4, cardList, cardUpdate, cardCreate, isEvidence, newCard, topSort, bottomSort, isTop, clampToRect,
+  A4, cardList, cardUpdate, cardCreate, isEvidence, newCard, topSort, bottomSort, isTop, clampToRect, resizeBox,
   clampGroupDelta, stackSorts, centreInRect
 } from "./cards.mjs";
 import { isBoard, boardCards, boardLinks, boardSettings, getCard, canEditBoard, canEditCard, canMoveCard, canSeeCard } from "./permissions.mjs";
@@ -29,9 +29,12 @@ import { setAnimation } from "./render/animation.mjs";
 import { closePenBar, penPrefs, showPenBar } from "./pen-bar.mjs";
 import { closeNoteEditor, editNote } from "./note-editor.mjs";
 import {
-  canEditJournal, defaultJournal, journalToFileInto, linkCardToJournal,
+  boardPlacements, canEditJournal, defaultJournal, deleteEvidence, journalToFileInto, linkCardToJournal,
   newDocument, openEvidenceJournal, pageOfCard, removeCards, notesOf, placeNotes
 } from "./journal-store.mjs";
+
+/** A text written here (not a PDF): its paper can be any height. */
+const isWritten = card => (card.kind === "document") && !card.src;
 
 /**
  * The board's interaction layer. It draws the evidence cards stored in the Scene's flags and owns
@@ -1072,12 +1075,33 @@ export default class BoardLayer extends foundry.canvas.layers.InteractionLayer {
     const patch = { x: geometry.x, y: geometry.y, width: geometry.width, height: geometry.height };
     const cards = boardCards(this.scene);
     if ( !isTop(cards, id) ) patch.sort = topSort(cards);
+    Object.assign(patch, this.#inkView(card, geometry));
     try {
       await this.#update(cardUpdate(id, patch));
     } catch(err) {
       ui.notifications.error(err.message);
       this.cards.get(id)?.setCard(card);
     }
+  }
+
+  /** Ink on a written document keeps its shape when only the paper's height changes: its view follows. */
+  #inkView(card, { width, height }) {
+    if ( (card.kind !== "document") || card.src || !boardCards(this.scene)[card.id]?.view ) return {};
+    return { view: { ...card.view, h: Math.round(card.view.w * height / width * 10) / 10 } };
+  }
+
+  /** Cut written documents to the height of their text (at most a full sheet), their tops staying put. */
+  async fitToText(ids) {
+    const heights = new Map();
+    for ( const id of ids ) {
+      const card = getCard(this.scene, id);
+      const height = card && canMoveCard(this.scene, card) ? await this.cards.get(id)?.textHeight() : null;
+      if ( height && (height !== card.height) ) heights.set(id, height);
+    }
+    return this.patchCards([...heights.keys()], card => {
+      const box = resizeBox(card, { height: heights.get(card.id) }, card.rotation);
+      return { ...box, ...clampToRect(box, canvas.dimensions.sceneRect), ...this.#inkView(card, box) };
+    });
   }
 
   async patchCard(id, patch) {
@@ -1130,14 +1154,19 @@ export default class BoardLayer extends foundry.canvas.layers.InteractionLayer {
   /**
    * Take cards off the board. Evidence is kept in a journal: evidence placed from a journal is still
    * there, and evidence pinned straight onto the board is filed into this user's default journal
-   * (they're asked to create one if they have none). Deleting evidence for good is done in its
-   * journal. Stickers, and evidence that can't be filed, are deleted, confirming first when someone
+   * (they're asked to create one if they have none). A GM is asked first, and can delete the evidence
+   * for good instead; anyone else does that in its journal. Stickers, and evidence that can't be filed, are deleted, confirming first when someone
    * else pinned them.
    */
   async deleteCards(ids, { confirm = true } = {}) {
     const scene = this.scene;
     const cards = ids.map(id => getCard(scene, id)).filter(c => c && canEditCard(scene, c));
     if ( !cards.length ) return;
+    if ( game.user.isGM && cards.some(c => isEvidence(c)) ) {
+      const choice = await this.#askRemoveOrDelete(cards.filter(c => isEvidence(c)));
+      if ( choice === "delete" ) return this.#deleteForGood(cards);
+      if ( choice !== "remove" ) return;
+    }
     const unfiled = cards.filter(c => !c.page && isEvidence(c));
     const journal = unfiled.length ? await journalToFileInto() : null;
     const toJournal = c => !!c.page || (isEvidence(c) && canEditJournal(journal));
@@ -1160,6 +1189,46 @@ export default class BoardLayer extends foundry.canvas.layers.InteractionLayer {
     }
     if ( filed ) ui.notifications.info(t("Journal.Filed", { count: filed, name: journal.name }));
     // A card's threads go with it, in the same update (removeCards).
+    return removeCards(scene, cards.map(c => c.id).filter(id => getCard(scene, id)));
+  }
+
+  /**
+   * GM: only take this evidence off the board, or delete it completely?
+   * @returns {Promise<"remove"|"delete"|"cancel"|null>}
+   */
+  #askRemoveOrDelete(cards) {
+    const pages = new Set(cards.map(pageOfCard).filter(Boolean));
+    const notes = new Set([...pages].flatMap(p => notesOf(p)).filter(n => !pages.has(n))).size;
+    const placements = boardPlacements();
+    const boards = new Set([...pages].flatMap(p => placements.get(p.uuid) ?? []).map(p => p.sceneId).filter(id => id !== this.scene.id)).size;
+    const count = cards.length;
+    const title = foundry.utils.escapeHTML(cardLabel(cards[0]));
+    const also = [
+      notes && t("Card.RemoveAskNotes", { count: notes }),
+      boards && t("Card.RemoveAskBoards", { count: boards })
+    ].filter(Boolean).join(" ");
+    return foundry.applications.api.DialogV2.wait({
+      window: { title: t("Card.Remove") },
+      content: `<p>${t(count === 1 ? "Card.RemoveAsk" : "Card.RemoveAskMany", { title, count })}</p>
+        <p>${t(count === 1 ? "Card.RemoveAskDelete" : "Card.RemoveAskDeleteMany")} ${also}</p>`,
+      buttons: [
+        { action: "remove", label: t("Card.Remove"), icon: "fa-solid fa-right-from-bracket", default: true },
+        { action: "delete", label: t("Card.DeleteForGood"), icon: "fa-solid fa-trash" },
+        { action: "cancel", label: t("Add.Cancel"), icon: "fa-solid fa-xmark" }
+      ],
+      rejectClose: false
+    });
+  }
+
+  /** GM: delete cards along with their evidence: its journal page, its notes and its cards on every board. */
+  async #deleteForGood(cards) {
+    const scene = this.scene;
+    this.select(null);
+    for ( const card of cards ) {
+      // Gone already when it's a note on evidence deleted just before.
+      const page = pageOfCard(card);
+      if ( page ) await deleteEvidence(page, { fromBoards: true });
+    }
     return removeCards(scene, cards.map(c => c.id).filter(id => getCard(scene, id)));
   }
 
@@ -1243,6 +1312,7 @@ export default class BoardLayer extends foundry.canvas.layers.InteractionLayer {
       editable && { action: "category", icon: "fa-tag", label: t("Category.Set") },
       editable && (kind !== "note") && { action: "rename", icon: "fa-pen", label: t("Card.Rename") },
       editable && (kind !== "sketch") && inkCount && { action: "clearInk", icon: "fa-eraser", label: t("Sticker.ClearInk") },
+      isWritten(card) && canMoveCard(this.scene, card) && { action: "fit", icon: "fa-arrows-up-down", label: t("Card.FitText") },
       editable && { action: "front", icon: "fa-arrow-up", label: t("Card.Front") },
       editable && { action: "back", icon: "fa-arrow-down", label: t("Card.Back") },
       gm && { action: "hide", icon: card.hidden ? "fa-eye" : "fa-eye-slash", label: t(card.hidden ? "Card.Reveal" : "Card.Hide") },
@@ -1282,6 +1352,7 @@ export default class BoardLayer extends foundry.canvas.layers.InteractionLayer {
     this.#menuAt = { x: ne.clientX, y: ne.clientY };
     const html = `<p class="mb-menu-heading">${t("Selection.Count", { count: cards.length })}</p>` + menuItems([
       { action: "category", icon: "fa-tag", label: t("Category.Set") },
+      cards.some(c => isWritten(c) && canMoveCard(scene, c)) && { action: "fit", icon: "fa-arrows-up-down", label: t("Card.FitTextAll") },
       { action: "front", icon: "fa-arrow-up", label: t("Card.Front") },
       { action: "back", icon: "fa-arrow-down", label: t("Card.Back") },
       gm && { action: "hide", icon: allHidden ? "fa-eye" : "fa-eye-slash", label: t(allHidden ? "Card.Reveal" : "Card.Hide") },
@@ -1296,6 +1367,7 @@ export default class BoardLayer extends foundry.canvas.layers.InteractionLayer {
       };
       switch ( action ) {
         case "category": return openCategoryPicker(scene, ids, this.#menuAt.x, this.#menuAt.y);
+        case "fit": return this.fitToText(ids);
         case "front": return stack("front");
         case "back": return stack("back");
         case "hide": return this.patchCards(ids, () => ({ hidden: !allHidden }));
@@ -1357,6 +1429,7 @@ export default class BoardLayer extends foundry.canvas.layers.InteractionLayer {
       case "category": return openCategoryPicker(this.scene, id, this.#menuAt.x, this.#menuAt.y);
       case "unlink": return this.deleteLinks(linksOf(boardLinks(this.scene), [id]).map(l => l.id));
       case "rename": return this.#rename(card);
+      case "fit": return this.fitToText([id]);
       case "front": return this.patchCard(id, { sort: topSort(cards) });
       case "back": return this.patchCard(id, { sort: bottomSort(cards) });
       case "hide": return this.patchCard(id, { hidden: !card.hidden });

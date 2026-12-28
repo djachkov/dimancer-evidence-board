@@ -97,11 +97,12 @@
 
       {{else if isDocument}}
       <figure class="mb-card is-{{card.style}} mb-card-document mb-card-large{{#if (gt docPageCount 1)}} is-stacked{{/if}}"
-              style="--accent: {{card.accent}}; --seal: {{card.seal}};{{#if card.clip}} --clip: {{card.clip}};{{/if}}">
+              style="--accent: {{card.accent}};{{#if card.clip}} --clip: {{card.clip}};{{/if}}">
         {{#if (gt docPageCount 1)}}<span class="mb-card-under mb-card-under-2" aria-hidden="true"></span><span class="mb-card-under mb-card-under-1" aria-hidden="true"></span>{{/if}}
         <div class="mb-card-paper">
           <div class="mb-card-face mb-doc-sheet">
             <h4 class="mb-card-doc-title">{{card.title}}</h4>
+            <div class="mb-doc-scroll" tabindex="-1">
             {{#if editable}}
             <prose-mirror name="docPage" class="mb-prose" data-mb-editor data-document-uuid="{{uuid}}"
                           data-placeholder="{{localize "DIMANCER_BOARD.Document.Write"}}" value="{{docPageRaw}}"></prose-mirror>
@@ -110,6 +111,7 @@
             {{else}}
             <div class="mb-prose">{{{docPageHTML}}}</div>
             {{/if}}
+            </div>
           </div>
         </div>
         {{#if (gt docPageCount 1)}}<span class="mb-card-clip" aria-hidden="true"></span>{{/if}}
@@ -169,13 +171,18 @@
         </div>
       </header>
 
-      {{!-- A picture's notes: text documents attached to it, each placeable on a board. --}}
+      {{!-- Notes on the piece: text documents attached to it, each placeable on a board. --}}
       <div class="mb-reading-notes">
         {{#if showNotes}}
         <header class="mb-notes-head">
           <h3><i class="fa-solid fa-note-sticky" inert></i> {{localize "DIMANCER_BOARD.Notes.Title"}}</h3>
           {{#if editable}}
-          <button type="button" class="mb-link" data-action="addNote"><i class="fa-solid fa-plus" inert></i> {{localize "DIMANCER_BOARD.Notes.Add"}}</button>
+          <span class="mb-notes-add">
+            {{#if @root.gm}}
+            <button type="button" class="mb-link" data-action="addNote" data-hidden="true" data-tooltip="DIMANCER_BOARD.Notes.AddHiddenHint"><i class="fa-solid fa-eye-slash" inert></i> {{localize "DIMANCER_BOARD.Notes.AddHidden"}}</button>
+            {{/if}}
+            <button type="button" class="mb-link" data-action="addNote" data-tooltip="DIMANCER_BOARD.Notes.AddHint"><i class="fa-solid fa-plus" inert></i> {{localize "DIMANCER_BOARD.Notes.Add"}}</button>
+          </span>
           {{/if}}
         </header>
         {{#each notes}}
@@ -191,7 +198,7 @@
             <h4 class="mb-note-title{{#if untitled}} untitled{{/if}}">{{#if untitled}}{{localize "DIMANCER_BOARD.Notes.Untitled"}}{{else}}{{title}}{{/if}}</h4>
             {{/if}}
             <span class="mb-note-tools">
-              {{#if hidden}}<i class="fa-solid fa-eye-slash" data-tooltip="DIMANCER_BOARD.Journal.HiddenHint"></i>{{/if}}
+              {{#if hidden}}<span class="mb-note-secret" data-tooltip="DIMANCER_BOARD.Journal.HiddenHint"><i class="fa-solid fa-eye-slash" inert></i> {{localize "DIMANCER_BOARD.Notes.GMOnly"}}</span>{{/if}}
               {{#if placed}}<i class="fa-solid fa-thumbtack" data-tooltip="DIMANCER_BOARD.Journal.OnBoardsHint"></i>{{/if}}
               {{#if canPlace}}
               <button type="button" class="mb-bar-icon" data-action="placeNote" aria-label="{{localize "DIMANCER_BOARD.Journal.PlaceOn" name=boardName}}"
@@ -211,6 +218,7 @@
           {{else}}
           <div class="mb-prose">{{{html}}}</div>
           {{/if}}
+          {{#if author}}{{#unless hidden}}<p class="mb-note-by">{{author}}</p>{{/unless}}{{/if}}
           {{#if multi}}
           <button type="button" class="mb-link mb-note-more" data-action="openNote">{{pagesLabel}} · {{localize "DIMANCER_BOARD.Notes.ReadAll"}}</button>
           {{/if}}

@@ -1,5 +1,6 @@
 import { MODULE_ID, TEMPLATES, t } from "./constants.mjs";
-import { listRows } from "./organize.mjs";
+import { listRows, visibleFolders } from "./organize.mjs";
+import { docParts } from "./doc-parts.mjs";
 import { boardCategoriesRaw, boardFolders, canEditBoard, isBoard } from "./permissions.mjs";
 import {
   categoriesOf, createFolder, moveCardsToFolder, moveFolder, openCategoryManager, openCategoryPicker, openFolderMenu,
@@ -17,9 +18,9 @@ import { cardView, contentSections, matchesQuery, pageTurn, styleVars } from "./
 import {
   addNote, attachNote, boardPlacements, canEditJournal, canEditPage, canSeePage, createEvidencePage, deleteEvidence,
   detachNote, evidenceJournals, isDefaultJournal, journalItems, journalOrganizer, journalStyleOf, movePage, notesOf,
-  pictureOf, placeNote, placeOnBoard, promptNewJournal, setDefaultJournal, setPageHidden
+  hostOf, placeNote, placeOnBoard, promptNewJournal, setDefaultJournal, setPageHidden
 } from "./journal-store.mjs";
-import { hasContent, isAttachedNote, isPicture, notesByPicture } from "./journal-pages.mjs";
+import { hasContent, isAttachedNote, isPicture, noteHosts, notesByPiece } from "./journal-pages.mjs";
 
 const { DocumentSheetV2, HandlebarsApplicationMixin } = foundry.applications.api;
 const DRAG_TYPE = "application/x-dimancer-board";
@@ -34,6 +35,7 @@ const PLACEMENTS = ["all", "placed", "unplaced"];
  */
 const parser = new DOMParser();
 function plainText(html) {
+  html = String(html ?? "").replace(/<\/(?:h\d|p|li|div|tr|td)>|<br\s*\/?>/gi, "$& ");   // or a heading runs into its text
   return parser.parseFromString(`<body>${visibleHTML(html)}</body>`, "text/html").body.textContent ?? "";
 }
 
@@ -163,6 +165,8 @@ export default class EvidenceJournalSheet extends HandlebarsApplicationMixin(Doc
   #pending = false;
   /** Contents scroll positions, kept across re-renders and a visit to a piece. */
   #scroll = { toc: 0, sheet: 0 };
+  /** Where the document page being read was scrolled to, so a live update doesn't lose the place. */
+  #docScroll = { key: "", top: 0 };
   #searchFocus = null;
   /** The reading order, from the last render (for page turning). */
   #order = [];
@@ -227,10 +231,10 @@ export default class EvidenceJournalSheet extends HandlebarsApplicationMixin(Doc
     const index = boardPlacements();
     const everyItem = journalItems(entry, index);
     const allItems = everyItem.filter(i => gm || canSeePage(entry.pages.get(i.id)));
-    // Notes show inside their picture, not in the contents (even when the picture is hidden from this user).
-    const pictureIds = new Set(everyItem.filter(isPicture).map(i => i.id));
-    const notesMap = notesByPicture(allItems);
-    let items = allItems.filter(i => !isAttachedNote(i, pictureIds));
+    // Notes show beside their piece, not in the contents (even when the piece is hidden from this user).
+    const hosts = noteHosts(everyItem);
+    const notesMap = notesByPiece(allItems);
+    let items = allItems.filter(i => !isAttachedNote(i, hosts));
     if ( this.#placement === "placed" ) items = items.filter(i => i.placements.length);
     else if ( this.#placement === "unplaced" ) items = items.filter(i => !i.placements.length);
     const cats = categoriesOf(this.organizer);
@@ -239,20 +243,21 @@ export default class EvidenceJournalSheet extends HandlebarsApplicationMixin(Doc
     const untitled = kind => t(kind === "document" ? "Document.Untitled" : "Card.Untitled");
 
     const rows = listRows({
-      items, folders: boardFolders(entry), categories: boardCategoriesRaw(entry),
+      items, folders: gm ? boardFolders(entry) : visibleFolders(boardFolders(entry), everyItem, allItems), categories: boardCategoriesRaw(entry),
       mode: this.#mode, sort: this.#sort, includeHidden: true
     });
     const cardEntry = r => {
       const c = r.card;
       const cat = catById.get(c.category) ?? null;
       const text = c.kind === "document" ? plainText(c.docPages.join(" ")) : "";
+      const parts = docParts(c.kind === "document" ? c.docPages[0] : "");
       const notes = notesMap.get(c.id) ?? [];
       const notesText = notes.map(n => `${n.title} ${plainText(n.docPages.join(" "))}`).join(" ");
       return {
         id: c.id,
         search: `${c.title} ${text} ${notesText} ${cat?.name ?? ""}`.toLowerCase(),
         card: {
-          ...cardView(c, { style, category: cat, text: plainText(c.docPages[0] ?? ""), untitled: untitled(c.kind) }),
+          ...cardView(c, { style, category: cat, text: plainText(parts.html), banner: parts.banner, picture: parts.picture, untitled: untitled(c.kind) }),
           pagesLabel: t("Document.Pages", { count: Math.max(1, c.docPages.length) }),
           noteCount: notes.length
         }
@@ -291,7 +296,7 @@ export default class EvidenceJournalSheet extends HandlebarsApplicationMixin(Doc
     }
     if ( !selected ) this.#selected = null;
     // A note turns through its picture and the picture's other notes; anything else, the contents.
-    const notePicture = selected && pictureOf(selectedPage);
+    const notePicture = selected && hostOf(selectedPage);
     const order = notePicture ? [notePicture.id, ...(notesMap.get(notePicture.id) ?? []).map(n => n.id)]
       : (this.#order.includes(this.#selected) ? this.#order : items.map(i => i.id));
     this.#turnOrder = order;
@@ -336,7 +341,7 @@ export default class EvidenceJournalSheet extends HandlebarsApplicationMixin(Doc
     // Pages aren't cleaned by the server (it only cleans single HTML fields), so clean them here,
     // both for showing and for the editor's starting value.
     const docPageRaw = isDocument ? foundry.utils.cleanHTML(docPages[this.#docPage] ?? "") : "";
-    const notePicture = pictureOf(page);
+    const notePicture = hostOf(page);
     return {
       card,
       isDocument,
@@ -357,9 +362,9 @@ export default class EvidenceJournalSheet extends HandlebarsApplicationMixin(Doc
       title: item.title,
       untitled: !item.title,
       src: item.src,
-      // A picture's notes; a note names its picture instead (and has no category of its own).
-      showNotes: isPicture(item),
-      notes: isPicture(item) ? await Promise.all((notesMap.get(item.id) ?? []).map(n => this.#noteContext(n, board))) : [],
+      // A piece's notes; a note names its piece instead (and has no category of its own).
+      showNotes: !notePicture,
+      notes: !notePicture ? await Promise.all((notesMap.get(item.id) ?? []).map(n => this.#noteContext(n, board))) : [],
       notesEmpty: t(editable ? "Notes.EmptyEditable" : "Notes.Empty"),
       noteOf: notePicture ? { id: notePicture.id, title: notePicture.name || t("Card.Untitled") } : null,
       editable,
@@ -392,6 +397,7 @@ export default class EvidenceJournalSheet extends HandlebarsApplicationMixin(Doc
       pagesLabel: t("Document.Pages", { count: pageCount }),
       editable: canEditPage(page),
       hidden: note.hidden,
+      author: game.users.get(note.author)?.name ?? null,
       placed: note.placements.length,
       canPlace: isBoard(board) && canEditBoard(board) && !note.placements.some(p => p.sceneId === board.id),
       boardName: isBoard(board) ? board.name : null
@@ -424,6 +430,8 @@ export default class EvidenceJournalSheet extends HandlebarsApplicationMixin(Doc
     const sheet = el?.querySelector(".mb-sheet");
     if ( toc ) this.#scroll.toc = toc.scrollTop;
     if ( sheet ) this.#scroll.sheet = sheet.scrollTop;
+    const doc = el?.querySelector(".mb-doc-scroll");
+    if ( doc ) this.#docScroll = { key: doc.dataset.key, top: doc.scrollTop };
     const search = el?.querySelector("input[name=search]");
     this.#searchFocus = (search && (document.activeElement === search)) ? [search.selectionStart, search.selectionEnd] : null;
     return super._preRender(context, options);
@@ -463,6 +471,7 @@ export default class EvidenceJournalSheet extends HandlebarsApplicationMixin(Doc
     }
     this.#activateDragDrop(el, context.editable);
     this.#activateReading(el);
+    this.#activateDocScroll(el);
     this.#loadPdfThumbs(el);
     this.#stage.attach(el.querySelector(".mb-exhibit [data-stage]"), `${this.#selected}|${context.selected?.src ?? ""}`);
     this.#filter();
@@ -473,6 +482,7 @@ export default class EvidenceJournalSheet extends HandlebarsApplicationMixin(Doc
     document.removeEventListener("keydown", this.#keyListener);
     this.#keyListener = null;
     this.#stage.detach();
+    this.#docResize?.disconnect();
     return super._preClose(options);
   }
 
@@ -489,6 +499,32 @@ export default class EvidenceJournalSheet extends HandlebarsApplicationMixin(Doc
       } catch(err) { /* the card keeps its typeset title */ }
     }
   }
+
+  /** A document page's text: back where it was scrolled to, and marked while there's more below. */
+  #activateDocScroll(el) {
+    const doc = el.querySelector(".mb-doc-scroll");
+    if ( !doc ) return;
+    doc.dataset.key = `${this.#selected}|${this.#docPage}`;
+    const sync = () => {
+      // The editor fills in after the render, so the place is restored once there's text to scroll.
+      if ( restore && (doc.scrollHeight - doc.clientHeight >= restore) ) {
+        doc.scrollTop = restore;
+        restore = 0;
+      }
+      doc.classList.toggle("has-more", doc.scrollHeight - doc.clientHeight - doc.scrollTop > 4);
+    };
+    let restore = (this.#docScroll.key === doc.dataset.key) ? this.#docScroll.top : 0;
+    doc.addEventListener("scroll", sync, { passive: true });
+    doc.addEventListener("load", sync, { capture: true });   // pictures
+    this.#docResize?.disconnect();
+    this.#docResize = new ResizeObserver(sync);
+    this.#docResize.observe(doc);
+    for ( const child of doc.children ) this.#docResize.observe(child);
+    sync();
+  }
+
+  /** @type {ResizeObserver|null} */
+  #docResize = null;
 
   /** The reading spread's fields save as they change. */
   #activateReading(el) {
@@ -540,9 +576,15 @@ export default class EvidenceJournalSheet extends HandlebarsApplicationMixin(Doc
       });
     }
     // A text document's page: the whole list of pages is written back with this one replaced.
+    // The editor also saves while it's being taken away, when another page (or piece) is already the
+    // current one, so it keeps the number of the page it was opened with.
+    const index = this.#docPage;
+    const count = this.#docPages(page).length;
     el.querySelector(".mb-exhibit prose-mirror[name=docPage]")?.addEventListener("change", ev => {
       const pages = this.#docPages(page);
-      pages[this.#docPage] = ev.target.value ?? "";
+      // A page was added or removed under a closing editor: its number may mean another page now.
+      if ( !ev.target.isConnected && (pages.length !== count) ) return;
+      pages[index] = ev.target.value ?? "";
       page.update({ "system.pages": pages });
     });
   }
@@ -787,9 +829,9 @@ export default class EvidenceJournalSheet extends HandlebarsApplicationMixin(Doc
     const reading = this.#selected === pageId;
     const esc = foundry.utils.escapeHTML;
     // A note lives with its picture: no category, folder or journal of its own.
-    const isNote = !!pictureOf(page);
+    const isNote = !!hostOf(page);
     const written = (page.system.kind === "document") && !page.src;
-    const canAttach = editable && written && !isNote && this.#pictures().length;
+    const canAttach = editable && written && !isNote && !notesOf(page).length && this.#pictures(page).length;
     showMenu(x, y, menuItems([
       !reading && { action: "read", icon: "fa-book-open", label: t("Journal.Read") },
       canPlace && { action: "place", icon: "fa-thumbtack", label: t("Journal.PlaceHere") },
@@ -827,9 +869,12 @@ export default class EvidenceJournalSheet extends HandlebarsApplicationMixin(Doc
     });
   }
 
-  /** This journal's pictures (images and PDFs) this user can see, in journal order. */
-  #pictures() {
-    return journalItems(this.document).filter(i => isPicture(i) && canSeePage(this.document.pages.get(i.id)));
+  /** What a text document can become a note on: the journal's pictures, and the documents filed with it. */
+  #pictures(page) {
+    const items = journalItems(this.document);
+    const hosts = noteHosts(items);
+    return items.filter(i => (i.id !== page.id) && hosts.has(i.id) && canSeePage(this.document.pages.get(i.id))
+      && (isPicture(i) || (i.folder === (page.system.folder ?? null))));
   }
 
   /** Attach a separate text document to a picture, chosen from a menu. */
@@ -837,8 +882,8 @@ export default class EvidenceJournalSheet extends HandlebarsApplicationMixin(Doc
     const esc = foundry.utils.escapeHTML;
     showMenu(x, y, menuItems([
       { heading: t("Notes.AttachTo") },
-      ...this.#pictures().map(p => ({
-        action: "picture", data: { page: p.id }, icon: p.kind === "document" ? "fa-file-pdf" : "fa-image",
+      ...this.#pictures(page).map(p => ({
+        action: "picture", data: { page: p.id }, icon: !isPicture(p) ? "fa-file-lines" : (p.kind === "document" ? "fa-file-pdf" : "fa-image"),
         label: esc(p.title || t("Card.Untitled"))
       }))
     ]), (action, button) => {
@@ -1110,14 +1155,14 @@ export default class EvidenceJournalSheet extends HandlebarsApplicationMixin(Doc
 
   static #onPlace() {
     const page = this.document.pages.get(this.#selected);
-    if ( page ) return pictureOf(page) ? placeNote(page) : placeOnBoard(page);
+    if ( page ) return hostOf(page) ? placeNote(page) : placeOnBoard(page);
   }
 
-  /** A new note on the picture being read. */
-  static async #onAddNote() {
+  /** A new note on the piece being read; the GM's second button writes one players don't see. */
+  static async #onAddNote(event, target) {
     const picture = this.document.pages.get(this.#selected);
     if ( !picture || !canEditPage(picture) ) return;
-    const note = await addNote(picture);
+    const note = await addNote(picture, { hidden: target.dataset.hidden === "true" });
     // Once it's drawn, start writing in it.
     if ( note ) setTimeout(() => {
       const editor = this.element?.querySelector(`.mb-note[data-note-id="${note.id}"] prose-mirror`);

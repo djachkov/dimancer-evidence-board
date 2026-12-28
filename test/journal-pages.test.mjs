@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {
   EVIDENCE_TYPE, LEVELS, accessUpdate, cardPatchFromPage, evidencePageData, isPageHidden, journalOrder, pageItem,
   pagePatchFromCard, placementIndex, JOURNAL_STYLES, journalStyle, journalOwnership, pickDefaultJournal, movedPageData,
-  hasContent, isAttachedNote, isPicture, noteSlot, notesByPicture, notesMigration
+  hasContent, isAttachedNote, isPicture, noteHosts, noteSlot, notesByPiece, notesMigration
 } from "../scripts/journal-pages.mjs";
 import { normalizeCard } from "../scripts/cards.mjs";
 import { listRows } from "../scripts/organize.mjs";
@@ -194,11 +194,20 @@ test("notes: pictures, attached notes and their order", () => {
   assert.deepEqual(items.filter(i => isAttachedNote(i, pictures)).map(i => i.id), ["n1", "n2"]);
   // A note whose picture is gone is a separate document again.
   assert.equal(isAttachedNote(items.find(i => i.id === "orphan"), pictures), false);
-  const byPicture = notesByPicture(items);
+  const byPicture = notesByPiece(items);
   assert.deepEqual(byPicture.get("img").map(n => n.id), ["n1", "n2"]);
   assert.equal(byPicture.has("pdf"), false);
   assert.equal(evidencePageData({ title: "N", kind: "document", attachedTo: "img" }).system.attachedTo, "img");
   assert.equal(evidencePageData({ title: "D", kind: "document" }).system.attachedTo, null);
+});
+
+test("notes: a text document carries them too, a note doesn't", () => {
+  const doc = (id, attachedTo = null) => pageItem(page({ id, src: null, system: { kind: "document", pages: [""], attachedTo } }));
+  const items = [doc("d"), doc("n", "d"), doc("nn", "n"), doc("orphan", "gone")];
+  const hosts = noteHosts(items);
+  assert.deepEqual([...hosts], ["d", "orphan"]);
+  assert.deepEqual(items.filter(i => isAttachedNote(i, hosts)).map(i => i.id), ["n"]);
+  assert.deepEqual(notesByPiece(items).get("d").map(i => i.id), ["n"]);
 });
 
 test("hasContent: text, pictures and rules count; empty paragraphs don't", () => {

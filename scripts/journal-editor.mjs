@@ -1,6 +1,7 @@
 import { MODULE_ID } from "./constants.mjs";
 import { DIVIDER_RULE, SLASH_ITEMS, filterSlashItems, markRuleFor, slashQuery } from "./editor-rules.mjs";
 import { hiddenActive, hiddenPlugin, hideBlocks, toggleHidden } from "./editor-hidden.mjs";
+import { imagePlugin } from "./editor-image.mjs";
 import { seesHidden } from "./hidden-text.mjs";
 
 /**
@@ -15,6 +16,7 @@ import { seesHidden } from "./hidden-text.mjs";
  * - a GM's right-click hides text from players and reveals it (scripts/editor-hidden.mjs);
  * - "/" at the start of a line (or after a space) opens a menu of blocks to insert, filtered as you
  *   type, chosen with the arrow keys and Enter;
+ * - a picture is resized by dragging its bottom corners (scripts/editor-image.mjs);
  * - Markdown-style shortcuts format as you type: **bold**, *italic*, ~~strike~~, `code`, and a
  *   line of --- becomes a divider (Foundry already turns "# ", "- ", "1. " and "> " into blocks).
  *
@@ -45,8 +47,14 @@ function onPlugins(event) {
   plugins.mbDivider = dividerCursorPlugin();
   plugins.mbToolbar = toolbarPlugin();
   plugins.mbAutosave = autosavePlugin(el);
+  // Foundry saves an editor when it's removed, even one nobody typed in, and its tidied-up HTML
+  // rarely equals what was stored. Only real edits are saved.
+  el.addEventListener("save", ev => {
+    if ( el.dataset.saveState !== "pending" ) ev.preventDefault();
+  });
   plugins.mbPlaceholder = placeholderPlugin(el.dataset.placeholder ?? "");
   plugins.mbHidden = hiddenPlugin();
+  plugins.mbImage = imagePlugin();
 }
 
 /* -------------------------------------------- */

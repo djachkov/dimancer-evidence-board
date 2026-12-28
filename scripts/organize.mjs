@@ -127,6 +127,23 @@ export function folderDepth(folders, id) {
   return d;
 }
 
+/**
+ * The folders to show a user who can't see all the evidence: not the ones holding only evidence
+ * hidden from them, since a folder's name can give away what it's about. Folders that are really
+ * empty stay (someone just made them).
+ * @param {Record<string, object>} map
+ * @param {Array<{folder: string|null}>} all      Every piece of evidence
+ * @param {Array<{folder: string|null}>} visible  What this user can see
+ */
+export function visibleFolders(map, all, visible) {
+  const list = folderList(map);
+  const keep = list.filter(f => {
+    const ids = folderAndDescendants(list, f.id);
+    return !all.some(i => ids.has(i.folder)) || visible.some(i => ids.has(i.folder));
+  });
+  return Object.fromEntries(keep.map(f => [f.id, map[f.id]]));
+}
+
 /* -------------------------------------------- */
 /*  Listing                                     */
 /* -------------------------------------------- */

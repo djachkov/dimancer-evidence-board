@@ -11,6 +11,7 @@ import EvidenceJournalSheet from "./evidence-journal-sheet.mjs";
 import { registerJournalSync } from "./journal-sync.mjs";
 import { registerJournalEditor } from "./journal-editor.mjs";
 import { focusCard } from "./focus.mjs";
+import { registerMiddlePan } from "./middle-pan.mjs";
 import {
   createEvidenceJournal, defaultJournal, evidenceJournals, getEvidenceJournal, linkBoardToJournal, newDocument,
   openEvidenceJournal, promptNewJournal, registerJournalSocket, setDefaultJournal
@@ -38,6 +39,7 @@ Hooks.once("ready", () => {
   registerSocket();
   registerJournalSocket();
   registerPaste();
+  registerMiddlePan();
   onSocket("drag", ({ sceneId, cards }) => {
     if ( (canvas.scene?.id !== sceneId) || !Array.isArray(cards) ) return;
     for ( const { id, x, y, width, height } of cards ) canvas.board?.onRemoteDrag(id, { x, y, width, height });
@@ -84,15 +86,22 @@ Hooks.on("updateScene", (scene, changed) => {
 });
 
 /**
- * Leaving a board's canvas: hand the controls to Tokens first. If the next canvas is blank (the
- * board was deleted while being viewed), core re-renders the controls with the remembered "board"
- * control, which no longer exists, and SceneControls throws. A next board re-activates its own
- * control on canvasReady.
+ * Leaving a board for a blank canvas (it was deleted while being viewed): hand the controls to
+ * Tokens first, as core re-renders them with the remembered "board" control, which no longer
+ * exists, and SceneControls throws.
+ *
+ * Only then: this turns the token layer on after core has turned every layer off, and a layer
+ * that's already on when the next scene is drawn isn't activated again. Core then never refreshes
+ * the Placeables sidebar's list of what's shown, and hides every token of that scene from this
+ * user. So the token layer is turned off again here too. (On the way to another scene the board
+ * layer hands over to Tokens itself, see BoardLayer#activate.)
  */
-Hooks.on("canvasTearDown", () => {
-  if ( drawnAsBoard && (ui.controls.control?.name === "board") && ui.controls.controls.tokens ) {
-    ui.controls.activate({ control: "tokens" });
-  }
+Hooks.on("canvasTearDown", async (cnv, { nextScene } = {}) => {
+  if ( nextScene || !drawnAsBoard ) return;
+  drawnAsBoard = false;
+  if ( (ui.controls.control?.name !== "board") || !ui.controls.controls.tokens ) return;
+  await ui.controls.activate({ control: "tokens" });
+  if ( !canvas.ready ) canvas.tokens.deactivate();
 });
 
 // Thread thickness follows the zoom level.

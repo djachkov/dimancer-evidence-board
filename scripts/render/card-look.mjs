@@ -39,9 +39,7 @@ export const CARD_LOOKS = Object.freeze({
     docEdge: 0x7a5426,
     under: Object.freeze([0xe8d8b8, 0xd8c6a0]),
     photoTint: 0xf2dfc4,
-    docTint: 0xf2e2c8,
-    /** The wax that seals a stack of pages without a category colour */
-    seal: 0x8e1b1b
+    docTint: 0xf2e2c8
   }),
   holo: Object.freeze({
     fonts: Object.freeze({ title: DISPLAY_SCI, badge: MONO, tab: DISPLAY_SCI, note: MONO, docTitle: DISPLAY_SCI, docBody: MONO, docFoot: MONO }),

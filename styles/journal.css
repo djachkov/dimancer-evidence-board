@@ -698,6 +698,37 @@
   -webkit-box-orient: vertical;
 }
 
+/* Text that goes on past the card fades out at its foot, clear of the page count */
+:is(.dimancer-board-journal, .mb-style-picker) .mb-card-document .mb-card-doc {
+  box-sizing: border-box;
+  height: 100%;
+  overflow: hidden;
+  mask: linear-gradient(#000 calc(100% - 26px), transparent calc(100% - 6px));
+}
+
+:is(.dimancer-board-journal, .mb-style-picker) .mb-card-document.is-stacked .mb-card-doc {
+  height: calc(100% - 16px);
+}
+
+/* A poster: its banner across the sheet, everything centred */
+:is(.dimancer-board-journal, .mb-style-picker) .mb-card-doc.is-poster {
+  text-align: center;
+}
+
+:is(.dimancer-board-journal, .mb-style-picker) .mb-card-doc.is-poster .mb-card-doc-title {
+  font-size: 19px;
+  line-height: 1;
+  overflow-wrap: normal;
+}
+
+:is(.dimancer-board-journal, .mb-style-picker) .mb-card-doc-picture {
+  display: block;
+  max-width: 100%;
+  max-height: 84px;
+  margin: 0 auto 6px;
+  border: none;
+}
+
 :is(.dimancer-board-journal, .mb-style-picker) .mb-card-doc-foot {
   position: absolute;
   left: 0;
@@ -852,115 +883,7 @@
   transform: rotate(-1.8deg) translate(-1.5%, 2%);
 }
 
-/* A stack of pages is sealed with wax at the bottom-left corner */
-:is(.dimancer-board-journal, .mb-style-picker) .mb-card.is-parchment .mb-card-clip {
-  position: absolute;
-  z-index: 2;
-  left: 5%;
-  bottom: 5%;
-  width: 15%;
-  max-width: 34px;
-  aspect-ratio: 1;
-  border-radius: 46% 54% 50% 50%;
-  background: radial-gradient(circle at 35% 32%, color-mix(in srgb, var(--seal), white 28%), var(--seal) 50%, color-mix(in srgb, var(--seal), black 38%));
-  filter: drop-shadow(1px 2px 1px rgb(0 0 0 / 35%));
-}
-
-:is(.dimancer-board-journal, .mb-style-picker) .mb-card.is-parchment .mb-card-clip::after {
-  content: "";
-  position: absolute;
-  inset: 22%;
-  border: 2px solid color-mix(in srgb, var(--seal), black 38%);
-  border-radius: 50%;
-}
-
-/* The category is a ribbon with a forked end */
-:is(.dimancer-board-journal, .mb-style-picker) .mb-card.is-parchment .mb-card-tab {
-  height: 28px;
-  border-radius: 0;
-  color: #fff4dc;
-  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 78%, 0 100%);
-}
-
-/* ---------------------------------------- */
-/*  Cards: holo (cyberpunk)                 */
-/* ---------------------------------------- */
-
-:is(.dimancer-board-journal, .mb-style-picker) .mb-card.is-holo {
-  --cut: 9px;
-  filter: drop-shadow(0 0 5px color-mix(in srgb, var(--accent), transparent 55%)) drop-shadow(0 6px 8px rgb(0 0 0 / 40%));
-}
-
-:is(.dimancer-board-journal, .mb-style-picker) .mb-card.is-holo :is(.mb-card-paper, .mb-card-under) {
-  clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut));
-  padding: 1.5px;
-  background: var(--accent);
-}
-
-:is(.dimancer-board-journal, .mb-style-picker) .mb-card.is-holo .mb-card-face {
-  height: 100%;
-  clip-path: polygon(calc(var(--cut) - 1px) 0, 100% 0, 100% calc(100% - var(--cut) + 1px), calc(100% - var(--cut) + 1px) 100%, 0 100%, 0 calc(var(--cut) - 1px));
-  background: color-mix(in srgb, var(--mb-card-paper), transparent 6%);
-}
-
-:is(.dimancer-board-journal, .mb-style-picker) .mb-card.is-holo.mb-card-photo .mb-card-face {
-  padding: 7% 7% 0;
-}
-
-:is(.dimancer-board-journal, .mb-style-picker) .mb-card.is-holo:is(.mb-card-document, .mb-card-pdf) .mb-card-face {
-  background: var(--mb-card-doc);
-}
-
-:is(.dimancer-board-journal, .mb-style-picker) .mb-card.is-holo :is(.mb-card-picture, .mb-card-photo-stage)::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background:
-    repeating-linear-gradient(to bottom, rgb(0 0 0 / 30%) 0 1px, transparent 1px 3px),
-    var(--mb-card-photo-tint);
-  background-blend-mode: normal, normal;
-  mix-blend-mode: multiply;
-  pointer-events: none;
-}
-
-:is(.dimancer-board-journal, .mb-style-picker) .mb-card.is-holo .mb-card-title {
-  border-top: 1px solid color-mix(in srgb, var(--accent), transparent 65%);
-  margin-top: 6%;
-  font-size: 10px;
-  letter-spacing: 0.04em;
-}
-
-/* A document is a terminal window: a title bar with three lights */
-:is(.dimancer-board-journal, .mb-style-picker) .mb-card.is-holo .mb-card-doc {
-  padding: 0 9% 10%;
-}
-
-:is(.dimancer-board-journal, .mb-style-picker) .mb-card.is-holo .mb-card-doc-title {
-  margin: 0 -11% 9%;
-  padding: 10% 22% 6% 11%;
-  border-bottom: 1px solid color-mix(in srgb, var(--accent), transparent 50%);
-  background:
-    radial-gradient(circle at calc(100% - 9px) 50%, var(--accent) 2px, transparent 2.5px),
-    radial-gradient(circle at calc(100% - 17px) 50%, color-mix(in srgb, var(--accent), transparent 30%) 2px, transparent 2.5px),
-    radial-gradient(circle at calc(100% - 25px) 50%, color-mix(in srgb, var(--accent), transparent 55%) 2px, transparent 2.5px),
-    color-mix(in srgb, var(--accent), transparent 86%);
-  font-size: 10px;
-  font-weight: normal;
-}
-
-:is(.dimancer-board-journal, .mb-style-picker) .mb-card.is-holo .mb-card-under {
-  opacity: 0.45;
-}
-
-:is(.dimancer-board-journal, .mb-style-picker) .mb-card.is-holo .mb-card-under-1 {
-  transform: translate(3%, 2%);
-}
-
-:is(.dimancer-board-journal, .mb-style-picker) .mb-card.is-holo .mb-card-under-2 {
-  transform: translate(6%, 4%);
-}
-
-:is(.dimancer-board-journal, .mb-style-picker) .mb-card.is-holo .mb-card-clip {
+:is(.dimancer-board-journal, .mb-style-picker) .mb-card:is(.is-parchment, .is-holo) .mb-card-clip {
   display: none;
 }
 
@@ -1047,6 +970,7 @@
 :is(.dimancer-board-journal, .mb-style-picker) .mb-card-large.mb-card-document {
   flex: none;
   width: min(100cqw - 58px, (100cqh - 100px) / 1.414);
+  min-height: 0;   /* or the aspect ratio gives way and the sheet grows with its text */
   aspect-ratio: 1 / 1.414;
 }
 
@@ -1079,10 +1003,26 @@
 
 .dimancer-board-journal .mb-doc-sheet .mb-prose {
   --mb-prose-ink: var(--mb-card-doc-body);
-  flex: 1;
   font-family: var(--mb-card-font-doc-body);
   font-size: 15px;
   max-width: none;
+}
+
+/* The text scrolls under its title, with a scrollbar that's always there to see and the last lines
+   fading while there's more below (not the scrollbar: the second mask layer keeps it whole). */
+.dimancer-board-journal .mb-doc-scroll {
+  flex: 1;
+  min-height: 0;
+  margin-right: -14px;
+  padding-right: 14px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: auto;
+  scrollbar-color: color-mix(in srgb, var(--mb-card-doc-body), transparent 35%) color-mix(in srgb, var(--mb-card-doc-body), transparent 85%);
+}
+
+.dimancer-board-journal .mb-doc-scroll.has-more {
+  mask: linear-gradient(#000 calc(100% - 48px), transparent), linear-gradient(#000 0 0) right / 16px 100% no-repeat;
 }
 
 :is(.dimancer-board-journal, .mb-style-picker) .mb-card.is-parchment .mb-doc-sheet .mb-prose {
@@ -1257,7 +1197,7 @@ button.mb-chip {
   padding-right: 8px;
 }
 
-/* A picture's notes: each a slip of paper, written in place */
+/* Notes on a piece: each a slip of paper, written in place */
 .dimancer-board-journal .mb-notes-head {
   display: flex;
   align-items: baseline;
@@ -1293,7 +1233,36 @@ button.mb-chip {
 }
 
 .dimancer-board-journal .mb-note.is-hidden {
-  border-left-color: #b0392a;
+  border-style: dashed;
+  border-left: 3px solid #b0392a;
+  background: color-mix(in srgb, var(--mb-paper), #b0392a 9%);
+}
+
+.dimancer-board-journal .mb-notes-add {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px 14px;
+}
+
+.dimancer-board-journal .mb-note-secret {
+  color: #b0392a;
+  font-family: var(--mb-ui);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.dimancer-board-journal .mb-book[data-style="holo"] .mb-note-secret {
+  color: #ff7a6b;
+}
+
+.dimancer-board-journal .mb-note-by {
+  margin: 2px 0 0;
+  color: var(--mb-ink-soft);
+  font-size: 12px;
+  font-style: italic;
+  text-align: right;
 }
 
 .dimancer-board-journal .mb-note-head {
@@ -1578,6 +1547,58 @@ button.mb-chip {
   max-width: 100%;
   border: none;
 }
+
+/* A picture in the editor: a box of its size, with a handle on each bottom corner */
+.dimancer-board-journal .mb-prose .mb-image {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+  vertical-align: bottom;
+  line-height: 0;
+}
+
+.dimancer-board-journal .mb-prose .mb-image.is-centered {
+  display: block;
+  width: fit-content;
+  margin-inline: auto;
+}
+
+.dimancer-board-journal .mb-prose .mb-image:is(:hover, .is-resizing, .ProseMirror-selectednode) {
+  outline: 2px solid #ff9829;
+}
+
+.dimancer-board-journal .mb-image-handle {
+  position: absolute;
+  bottom: 2px;
+  display: none;
+  width: 16px;
+  height: 16px;
+  border: 2px solid rgb(0 0 0 / 70%);
+  border-radius: 50%;
+  background: #ff9829;
+  touch-action: none;
+}
+
+.dimancer-board-journal .mb-image-handle.left { left: 2px; cursor: nesw-resize; }
+.dimancer-board-journal .mb-image-handle.right { right: 2px; cursor: nwse-resize; }
+
+.dimancer-board-journal .mb-image:is(:hover, .is-resizing, .ProseMirror-selectednode) .mb-image-handle {
+  display: block;
+}
+
+.dimancer-board-journal .mb-prose .mb-image-size {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  padding: 3px 7px;
+  border-radius: 4px;
+  background: rgb(0 0 0 / 75%);
+  color: #fff;
+  font: 600 12px/1.3 Signika, sans-serif;
+  pointer-events: none;
+}
+
+.dimancer-board-journal .mb-image-size:empty { display: none; }
 
 /* Foundry's editor element, without its frame: the text is the page */
 .dimancer-board-journal prose-mirror.mb-prose {

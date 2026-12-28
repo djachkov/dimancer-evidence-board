@@ -1,3 +1,4 @@
+import { sheetHeight } from "../cards.mjs";
 import { NOTE_COLORS } from "../stickers.mjs";
 import { isPdfDocument } from "../pdf-preview.mjs";
 import { CARD_LOOKS } from "./card-look.mjs";
@@ -52,6 +53,15 @@ export function placeTitle(obj, { h, pad, strip, fw }, { size = 0.45, text = obj
   if ( obj.titleText.width > maxTitle ) obj.titleText.scale.set(maxTitle / obj.titleText.width);
 }
 
+/** "Read on": a double arrow pointing down, in the ink of the text, centred on (x, y). */
+function moreMark(g, x, y, body, color) {
+  const w = body * 0.95;
+  const d = body * 0.5;
+  g.lineStyle({ width: Math.max(1, body * 0.2), color, alpha: 0.9, cap: PIXI.LINE_CAP.ROUND, join: PIXI.LINE_JOIN.ROUND });
+  for ( const top of [y - (body * 0.55), y + (body * 0.05)] ) g.moveTo(x - w, top).lineTo(x, top + d).lineTo(x + w, top);
+  g.lineStyle(0);
+}
+
 /**
  * Show a document's typeset title and first page (or its PDF page) on the sheet.
  * @returns {{pad: number, body: number, pdf: boolean, count: number}}
@@ -59,7 +69,7 @@ export function placeTitle(obj, { h, pad, strip, fw }, { size = 0.45, text = obj
 export function placeDocument(obj, { w, h, left, top, fw, fh }, { tint = 0xffffff } = {}) {
   const pdf = isPdfDocument(obj.card);
   const count = Math.max(1, pdf ? obj.pdfPages : obj.card.docPages.length);
-  const { pad, body } = obj.fitDocText(w, h, count);
+  const { pad, body, banner } = obj.fitDocText(w, h, count);
   if ( pdf && obj.hasTexture ) {
     // The PDF's own first page, fitted onto the sheet: it is the paper.
     const tex = obj.sprite.texture;
@@ -71,10 +81,39 @@ export function placeDocument(obj, { w, h, left, top, fw, fh }, { tint = 0xfffff
   } else {
     // Typeset: a written document's title and first page (a PDF not read yet shows its title).
     obj.docTitle.visible = true;
-    obj.docTitle.position.set(left + pad, top + pad);
+    // A poster (its page opens with a banner) is centred.
+    const across = text => left + (banner ? (fw - text.width) / 2 : pad);
+    obj.docTitle.position.set(across(obj.docTitle), top + pad);
+    let y = top + pad + obj.docTitle.height + (body * 0.6);
+    if ( !pdf && obj.hasTexture ) {
+      // The page's picture, between the title and the text.
+      // On a sheet cut short it shrinks, leaving room for a line or two (or the "read on" mark);
+      // with hardly any left it isn't drawn at all.
+      const text = Math.min(obj.docBody.text.trim() ? obj.docBody.height + (body * 0.8) : 0, body * 3.5);
+      const most = top + fh - pad - ((count > 1) ? body * 1.6 : 0) - y - text;
+      if ( most >= body * 3 ) {
+        const size = obj.docPictureSize(fw - (2 * pad), sheetHeight(w), banner, most);
+        obj.sprite.visible = true;
+        obj.sprite.tint = tint;
+        obj.sprite.width = size.width;
+        obj.sprite.height = size.height;
+        obj.sprite.position.set(0, y + (size.height / 2));
+        y += size.height + (body * 0.8);
+      }
+    }
     obj.docBody.visible = !pdf;
-    obj.docBody.position.set(left + pad, top + pad + obj.docTitle.height + (body * 0.6));
-    const bottom = top + fh - pad - ((count > 1) ? body * 1.6 : 0);
+    obj.docBody.position.set(across(obj.docBody), y);
+    let bottom = top + fh - pad - ((count > 1) ? body * 1.6 : 0);
+    const line = obj.docBody.style.lineHeight;
+    const cut = obj.docBody.height > (bottom - y + (line * 0.5));
+    if ( !pdf && (cut || (count > 1)) ) {
+      // There's more to read than the card shows: end on a whole line, and say so under it.
+      const room = body * 1.9;
+      const lines = Math.max(0, Math.floor((bottom - room - y) / line));
+      const end = Math.min(y + (lines * line), y + obj.docBody.height);
+      moreMark(obj.clip, 0, Math.max(bottom - (room * 0.45), end + (room * 0.5)), body, obj.painter.colors.docBody);
+      bottom = end;
+    }
     obj.docMask.beginFill(0xffffff).drawRect(left + pad, top + pad, fw - (2 * pad), Math.max(0, bottom - top - pad)).endFill();
   }
   // A written document counts its pages at the foot (a PDF's own page shows there instead).
@@ -126,7 +165,7 @@ export default {
     if ( count < 2 ) return;
     // The paper clip over the top-left corner
     const cw = Math.max(6, w * 0.075);
-    const ch = Math.max(14, h * 0.13);
+    const ch = Math.max(14, (obj.isWritten ? sheetHeight(w) : h) * 0.13);
     const cx = left + (fw * 0.16);
     const cy = top - (ch * 0.3);
     const lw = Math.max(1.5, w * 0.012);

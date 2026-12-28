@@ -78,9 +78,11 @@ export function styleVars(style) {
  * @param {string} [options.style]      The card style (classic, parchment, holo)
  * @param {{name: string, color: string, icon?: string}|null} [options.category]
  * @param {string} [options.text]       A text document's plain text (for its excerpt)
+ * @param {string} [options.banner]     A poster's banner, shown instead of the title (doc-parts.mjs)
+ * @param {string} [options.picture]    The picture on a written document's first page
  * @param {string} [options.untitled]   The label of a piece without a title
  */
-export function cardView(item, { style = "classic", category = null, text = "", untitled = "" } = {}) {
+export function cardView(item, { style = "classic", category = null, text = "", banner = "", picture = "", untitled = "" } = {}) {
   if ( !CARD_STYLE_IDS.includes(style) ) style = "classic";
   const pdf = (item.kind === "document") && !!item.src;
   const kind = pdf ? "pdf" : (item.kind === "document" ? "document" : "photo");
@@ -104,8 +106,9 @@ export function cardView(item, { style = "classic", category = null, text = "", 
     tilt: cardTilt(item.id),
     clip: style === "parchment" ? tornClipPath(item.id) : null,
     accent,
-    seal: category?.color || cssColor(look.seal ?? 0x8e1b1b),
     excerpt: kind === "document" ? excerpt(text) : "",
+    banner: kind === "document" ? banner : "",
+    picture: kind === "document" ? picture : "",
     category
   };
 }

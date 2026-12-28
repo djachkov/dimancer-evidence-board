@@ -1,5 +1,5 @@
 import { MODULE_ID, BOARD_DEFAULTS, DEFAULT_THUMB, TEMPLATES, t } from "./constants.mjs";
-import { isBoard, boardSettings } from "./permissions.mjs";
+import { isBoard, boardCards, boardSettings } from "./permissions.mjs";
 import { DEFAULT_SURFACE, defaultFrameColor, getSurface, surfaceFlag, validColor } from "./surface-presets.mjs";
 import { boardStyle, registerSurfaceHooks, surfaceChoices, surfaceOf } from "./surfaces.mjs";
 import { bindStyleFields, styleFieldsData } from "./style-fields.mjs";
@@ -119,6 +119,27 @@ export async function convertToBoard(scene) {
   ui.notifications.info(t("Scene.Converted", { name: scene.name }));
 }
 
+/** Can players open (and so edit) this board? */
+export const isBoardShown = scene => (scene.ownership?.default ?? 0) >= OWNER();
+
+/**
+ * Let players use a board, or put it out of their sight: its Accessibility and its place in the
+ * navigation bar. Showing it also shares the evidence journals its visible cards belong to, so
+ * players can open what's pinned there; evidence hidden in those journals stays hidden.
+ */
+export async function setBoardShown(scene, shown) {
+  if ( !game.user.isGM ) return;
+  if ( shown ) {
+    const journals = new Set(Object.values(boardCards(scene))
+      .filter(c => c?.page && !c.hidden).map(c => fromUuidSync(c.page, { strict: false })?.parent).filter(Boolean));
+    for ( const entry of journals ) {
+      if ( entry.ownership.default < OWNER() ) await entry.update({ "ownership.default": OWNER() });
+    }
+  }
+  await scene.update({ "ownership.default": shown ? OWNER() : CONST.DOCUMENT_OWNERSHIP_LEVELS.NONE, navigation: shown });
+  ui.notifications.info(t(shown ? "Scene.Shown" : "Scene.Hidden", { name: scene.name }));
+}
+
 /** Stop treating a scene as a board. Its cards are deleted, so confirm first. */
 export async function removeBoard(scene) {
   const count = Object.keys(scene.flags?.[MODULE_ID]?.cards ?? {}).length;
@@ -198,6 +219,16 @@ function onGetSceneContextOptions(app, entries) {
     icon: '<i class="fa-solid fa-thumbtack"></i>',
     visible: li => game.user.isGM && !isBoard(sceneOf(li)),
     onClick: (event, li) => convertToBoard(sceneOf(li))
+  }, {
+    label: "DIMANCER_BOARD.Scene.Show",
+    icon: '<i class="fa-solid fa-eye"></i>',
+    visible: li => game.user.isGM && isBoard(sceneOf(li)) && !isBoardShown(sceneOf(li)),
+    onClick: (event, li) => setBoardShown(sceneOf(li), true)
+  }, {
+    label: "DIMANCER_BOARD.Scene.Hide",
+    icon: '<i class="fa-solid fa-eye-slash"></i>',
+    visible: li => game.user.isGM && isBoard(sceneOf(li)) && isBoardShown(sceneOf(li)),
+    onClick: (event, li) => setBoardShown(sceneOf(li), false)
   }, {
     label: "DIMANCER_BOARD.Scene.Remove",
     icon: '<i class="fa-solid fa-thumbtack-slash"></i>',

@@ -55,6 +55,28 @@ export const isEvidence = card => EVIDENCE_KINDS.includes(card?.kind);
 
 /** A text document's paper: A4, as width / height. */
 export const A4 = Object.freeze({ width: 210, height: 297 });
+
+/** The height of a full A4 sheet this wide (a written document can be cut shorter, or run longer). */
+export const sheetHeight = width => width * A4.height / A4.width;
+
+/**
+ * A card's box at a new size, with its top-left corner staying where it is on the board (the corner
+ * of the card as it's turned), so it grows and shrinks towards its bottom-right.
+ * @param {{x: number, y: number, width: number, height: number}} box
+ * @param {{width?: number, height?: number}} size
+ * @param {number} [rotation]  Degrees
+ */
+export function resizeBox(box, { width = box.width, height = box.height }, rotation = 0) {
+  const theta = rotation * Math.PI / 180;
+  const ox = (width - box.width) / 2;
+  const oy = (height - box.height) / 2;
+  const cx = box.x + (box.width / 2) + (ox * Math.cos(theta)) - (oy * Math.sin(theta));
+  const cy = box.y + (box.height / 2) + (ox * Math.sin(theta)) + (oy * Math.cos(theta));
+  return {
+    x: Math.round(cx - (width / 2)), y: Math.round(cy - (height / 2)),
+    width: Math.round(width), height: Math.round(height)
+  };
+}
 const HEX = /^#[0-9a-f]{6}$/i;
 
 const num = (v, d) => (Number.isFinite(v) ? v : d);

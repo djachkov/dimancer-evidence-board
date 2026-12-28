@@ -7,8 +7,8 @@ import { CARD_LOOKS } from "./card-look.mjs";
 
 /**
  * Parchment cards for a quest board: every card is a sheet with a torn edge (the same edge for the
- * same card at any size), aged darker towards the rim. Photos get a warm tint, a stack of pages is
- * sealed with wax, notes are tinted scraps and the category tab is a ribbon.
+ * same card at any size), aged darker towards the rim. Photos get a warm tint, a stack of pages
+ * lies askew, notes are tinted scraps and the category tab is a ribbon.
  */
 
 const LOOK = CARD_LOOKS.parchment;
@@ -64,24 +64,6 @@ function softShadow(obj, pts) {
     .beginFill(0x000000, 0.15).drawPolygon(offset(pts, 6, 9)).endFill();
 }
 
-/** A blob of sealing wax with a stamped ring, in this colour. */
-function waxSeal(g, x, y, r, color, seed) {
-  const dark = shade(color, -0.35);
-  g.beginFill(0x000000, 0.25).drawCircle(x + (r * 0.15), y + (r * 0.25), r * 1.05).endFill().beginFill(color);
-  // Wax spreads unevenly: lobes around the rim.
-  for ( let i = 0; i < 7; i++ ) {
-    const a = ((i / 7) * Math.PI * 2) + ((seed % 7) * 0.4);
-    const d = r * (0.7 + (((seed >>> i) & 3) * 0.06));
-    g.drawCircle(x + (Math.cos(a) * d), y + (Math.sin(a) * d), r * 0.36);
-  }
-  g.drawCircle(x, y, r).endFill()
-    .lineStyle({ width: r * 0.12, color: dark, alpha: 0.9 }).drawCircle(x, y, r * 0.62)
-    .lineStyle({ width: r * 0.1, color: dark, alpha: 0.9 })
-    .moveTo(x - (r * 0.3), y).lineTo(x + (r * 0.3), y).moveTo(x, y - (r * 0.3)).lineTo(x, y + (r * 0.3))
-    .lineStyle(0)
-    .beginFill(0xffffff, 0.25).drawEllipse(x - (r * 0.35), y - (r * 0.4), r * 0.3, r * 0.18).endFill();
-}
-
 export default {
   id: "parchment",
   fonts: LOOK.fonts,
@@ -101,7 +83,7 @@ export default {
     placeTitle(obj, L, { size: 0.55 });
   },
 
-  /** A written sheet; more pages lie askew underneath, sealed together with wax at a corner. */
+  /** A written sheet; more pages lie askew underneath. */
   document(obj, L) {
     const { left, top, fw, fh } = L;
     const seed = hashString(obj.card.id);
@@ -116,12 +98,6 @@ export default {
     }
     sheet(obj.frame, pts, seed, { rim });
     placeDocument(obj, L, { tint: LOOK.docTint });
-    if ( count < 2 ) return;
-    const category = obj.layer.categories?.get(obj.card.category);
-    const color = category ? Number.parseInt(category.color.slice(1), 16) : LOOK.seal;
-    const r = Math.max(5, Math.min(fw, fh) * 0.075);
-    // On the bottom-left corner, clear of the title and the page count.
-    waxSeal(obj.clip, left + (r * 1.1), top + fh - (r * 1.1), r, color, seed);
   },
 
   /** A torn scrap tinted the note's colour. */
